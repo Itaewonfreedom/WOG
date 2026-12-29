@@ -137,6 +137,9 @@ export const T = {
 
   // ── Movement ─────────────────────────────────────────────────────
   runSpeed: 5.4,
+  /** Change of walking / running speed per tick (m/s): speeding up, slowing down. */
+  accel: 0.75,
+  brake: 0.95,
   guardMoveSpeed: 2.3,
   playerTurnRate: 0.35,
   arenaRadius: 24,

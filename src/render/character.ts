@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ArchetypeId } from '../core/types';
-import type { Pose } from './pose';
+import { ANKLE, ankleOffset, type Pose } from './pose';
 import { Cape } from './cape';
 import { addOutline, boneGeo, box, flareGeo, pixelTex, toonMat } from './voxel';
 
@@ -68,7 +68,15 @@ const ARM = 0.58;
 /** Fastest an elbow / knee bend plane may turn (rad/s). */
 const BEND_MAX_RATE = 40;
 const LEG = 0.875;
-const ANKLE = 0.07;
+const _off = { f: 0, y: 0 };
+/** Ankle position over a footprint at this heading and ankle pitch. */
+function ankle(foot: THREE.Vector3, yaw: number, pitch: number, out: THREE.Vector3): THREE.Vector3 {
+  ankleOffset(pitch, _off);
+  return out.set(foot.x + _off.f * Math.sin(yaw), foot.y + _off.y, foot.z + _off.f * Math.cos(yaw));
+}
+function footQ(yaw: number, pitch: number): THREE.Quaternion {
+  return S.q.setFromEuler(S.e.set(pitch, yaw, 0, 'YXZ'));
+}
 const V = () => new THREE.Vector3();
 /** Scratch for applyPose (not re-entrant; nothing is allocated per frame). */
 const S = {
@@ -717,12 +725,12 @@ export class CharacterView {
 
     // Legs: knees follow the hips and the planted feet's heading. The ankle is clamped to the
     // leg's reach and the foot stays attached to it.
-    const ankR = S.ankR.copy(p.footR).setY(p.footR.y + ANKLE);
-    const ankL = S.ankL.copy(p.footL).setY(p.footL.y + ANKLE);
+    const ankR = ankle(p.footR, p.footYawR, p.footPitchR, S.ankR);
+    const ankL = ankle(p.footL, p.footYawL, p.footPitchL, S.ankL);
     clampReach(hipR, ankR, LEG);
     clampReach(hipL, ankL, LEG);
-    const footR = S.footR.copy(ankR).setY(ankR.y - ANKLE);
-    const footL = S.footL.copy(ankL).setY(ankL.y - ANKLE);
+    const footR = S.footR.copy(ankR).sub(S.tmp.set(0, ANKLE, 0).applyQuaternion(footQ(p.footYawR, p.footPitchR)));
+    const footL = S.footL.copy(ankL).sub(S.tmp.set(0, ANKLE, 0).applyQuaternion(footQ(p.footYawL, p.footPitchL)));
     const poleKR = S.poleKR.set(Math.sin(p.pelvisYaw) + Math.sin(p.footYawR), 0.4, Math.cos(p.pelvisYaw) + Math.cos(p.footYawR));
     const poleKL = S.poleKL.set(Math.sin(p.pelvisYaw) + Math.sin(p.footYawL), 0.4, Math.cos(p.pelvisYaw) + Math.cos(p.footYawL));
     const kneeR = this.bendKR.solve(hipR, ankR, 0.44, 0.44, poleKR, dt, S.kneeR);
@@ -762,8 +770,8 @@ export class CharacterView {
     this.footRMesh.position.copy(footR);
     this.footLMesh.position.copy(footL);
     // Planted feet keep their own heading (the body may turn over them).
-    this.footRMesh.quaternion.setFromAxisAngle(Y, p.footYawR).premultiply(bodyQ);
-    this.footLMesh.quaternion.setFromAxisAngle(Y, p.footYawL).premultiply(bodyQ);
+    this.footRMesh.quaternion.copy(footQ(p.footYawR, p.footPitchR)).premultiply(bodyQ);
+    this.footLMesh.quaternion.copy(footQ(p.footYawL, p.footPitchL)).premultiply(bodyQ);
     this.jHandR.copy(handR);
     this.jHandL.copy(handL);
 

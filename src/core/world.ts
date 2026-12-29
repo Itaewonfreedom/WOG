@@ -399,13 +399,22 @@ export class World {
       case 'guard':
       case 'aim':
       case 'heal':
-        move = scale(f.vel, DT);
+      case 'fear': {
+        // Bodies have mass: full speed takes about 0.12 s, stopping a little less.
+        const dv = sub(f.vel, f.gait);
+        const l = len(dv);
+        const max = len(f.vel) > len(f.gait) ? T.accel : T.brake;
+        f.gait = l <= max ? { ...f.vel } : add(f.gait, scale(dv, max / l));
+        move = scale(f.gait, DT);
         break;
-      case 'fear':
-        move = scale(f.vel, DT);
-        break;
-      default:
+      }
+      default: {
         move = stepScripted(this, f);
+        // What is left of a lunge or a dodge carries into the next steps (capped).
+        const v = scale(move, 1 / DT);
+        const l = len(v);
+        f.gait = l > 2.5 ? scale(v, 2.5 / l) : v;
+      }
     }
 
     const kbStep = scale(f.kb, DT);

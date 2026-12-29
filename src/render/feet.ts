@@ -3,7 +3,7 @@
 // still owns the character's position, reach and hit shapes).
 
 import * as THREE from 'three';
-import type { Pose } from './pose';
+import { ankleOffset, type Pose } from './pose';
 
 export type FeetMode = 'ground' | 'air' | 'pivot';
 
@@ -23,6 +23,10 @@ export interface StepParams {
   /** Locomotion: stride length (m, one full left+right cycle at size 1). > 0 makes the feet
    *  alternate on a cadence (half a cycle apart) instead of stepping on error thresholds. */
   stride: number;
+  /** Share of the gait cycle each foot is in the air (< 0.5 walking, > 0.5 running: flight). */
+  swing: number;
+  /** How much the ankle works (0 flat-footed shuffle … 1 heel-to-toe). */
+  roll: number;
 }
 
 export interface Landing {
@@ -51,12 +55,19 @@ interface FootState {
   dur: number;
   lift: number;
   stance: number;
+  /** Lift curve exponent: < 1 picks the foot up early (heel kick) and reaches down late. */
+  skew: number;
+  /** A stride of the gait cycle (its duration follows the cadence as the speed changes). */
+  stride: boolean;
+  pitch: number;
   cur: THREE.Vector3;
   curYaw: number;
 }
 
 const LEG = 0.875; // hip → ankle reach at size 1 (thigh + shin)
-const ANKLE = 0.07;
+const _ank = { f: 0, y: 0 };
+/** Share of the stance travel in front of the hip: people land close and push off far behind. */
+const LAND_AHEAD = 0.37;
 
 function newFoot(): FootState {
   return {
@@ -75,6 +86,9 @@ function newFoot(): FootState {
     dur: 0.15,
     lift: 0.05,
     stance: 1,
+    skew: 1,
+    stride: false,
+    pitch: 0,
     cur: new THREE.Vector3(),
     curYaw: 0,
   };
@@ -128,12 +142,18 @@ export class FootPlanter {
   private readonly lastRoot = new THREE.Vector3();
   /** How much the hands go down with the pelvis (eased: 0 with the bow up, 1 otherwise). */
   private handK = 1;
-  /** Gait cycle phase 0..1 while walking / running (lead foot lifts at 0, the other at 0.5). */
+  /** Gait cycle phase 0..1 while walking / running (left foot lifts at 0, the right at 0.5). */
   private phase = 0;
   private walking = false;
   readonly landings: Landing[] = [];
   /** -1..1: >0 while the left foot swings, <0 for the right (for arm counter-swing and bob). */
   gait = 0;
+  /** -1..1: how far the left foot is ahead of the right along the body's facing (stride extremes
+   *  = the moments the feet land): drives the hips, shoulders and arms. */
+  split = 0;
+  /** -1..1 body height over the step (+ = highest): vaulting over the leg when walking, flight
+   *  when running. */
+  bob = 0;
 
   reset(): void {
     this.init = false;
@@ -239,6 +259,9 @@ export class FootPlanter {
       this.pivotFree = -1;
       this.planned = null;
       this.gait *= Math.exp(-dt * 10);
+      this.split *= Math.exp(-dt * 10);
+      this.bob *= Math.exp(-dt * 10);
+      for (const f of this.feet) f.pitch *= decay;
       this.drop *= Math.exp(-dt * 10);
       this.writeBack(pose, rootPos, rootYaw, c, s, scale, tilt);
       this.applyDrop(pose);
@@ -260,6 +283,8 @@ export class FootPlanter {
           f.from.copy(f.cur).multiplyScalar(2).sub(f.to).setY(0);
           f.fromYaw = f.curYaw;
           f.lift = f.cur.y / scale;
+          f.skew = 1;
+          f.stride = false;
           f.u = 0.5;
           f.yawE0 = 0.5;
           f.dur = 0.14;
@@ -296,6 +321,8 @@ export class FootPlanter {
         this.predict(_ideal[i], vel, 0.08, p, speed, scale, f.to);
         f.toYaw = idealYaw[i];
         f.lift = Math.max(0.01, f.cur.y / scale);
+        f.skew = 1;
+        f.stride = false;
         f.u = 0.5;
         f.yawE0 = 0.5;
         f.dur = 0.16;
@@ -308,6 +335,7 @@ export class FootPlanter {
           // Early in a stride: keep it (no restart from the old footprint), retime what is left so
           // it lands on the requested moment, and drop the running lead (the lunge places it).
           f.ahead = -1;
+          f.stride = false;
           f.dur = Math.min(0.5, pl.dur / Math.max(0.05, 1 - f.u));
         } else {
           // Late in a stride (or planted): the stomp starts from where the foot is now, at its
@@ -335,9 +363,14 @@ export class FootPlanter {
       // the same at any refresh rate.
       const cyc = p.stride > 0 && speed > 0.4 ? speed / (p.stride * scale) : 0;
       if (cyc > 0) {
-        const swing = Math.min(p.swingDur, 0.42 / cyc);
-        // Land ahead by half the stance travel, so the foot passes under the hip mid-stance.
-        const ahead = (speed * Math.max(0, 1 / cyc - swing)) / 2;
+        const swing = p.swing / cyc;
+        const travel = speed * (1 / cyc - swing);
+        const ahead = travel * LAND_AHEAD;
+        for (const f of this.feet) if (f.swinging && f.stride) {
+          f.dur = swing;
+          f.ahead = ahead;
+          f.lift += (p.lift - f.lift) * (1 - Math.exp(-dt * 12));
+        }
         if (!this.walking) {
           const sw: 0 | 1 | -1 = this.feet[0].swinging ? 0 : this.feet[1].swinging ? 1 : -1;
           if (sw !== -1) {
@@ -345,9 +378,9 @@ export class FootPlanter {
             // it would wait a whole cycle while the body walks off the other, planted foot).
             // Late in its swing, the other foot sets off as soon as it lands.
             const f = this.feet[sw];
-            const trig = sw === p.lead ? 0 : 0.5;
+            const trig = sw === 0 ? 0 : 0.5;
             const left = (1 - f.u) * f.dur * cyc;
-            this.phase = (((trig + Math.min(f.u * swing * cyc, 0.5 - left)) % 1) + 1) % 1;
+            this.phase = (((trig + Math.min(f.u * p.swing, p.swing - left)) % 1) + 1) % 1;
             f.ahead = ahead;
             // Re-aim it like a stride (landing ahead), keeping the foot where it is right now.
             const e = smoothstep(f.u);
@@ -356,11 +389,11 @@ export class FootPlanter {
               f.from.copy(f.cur).setY(0).addScaledVector(f.to, -e).multiplyScalar(1 / (1 - e)).setY(0);
             }
           } else {
-            // Setting off: the foot furthest behind where it should be goes first.
-            const eL = Math.hypot(this.feet[0].planted.x - _ideal[0].x, this.feet[0].planted.z - _ideal[0].z);
-            const eR = Math.hypot(this.feet[1].planted.x - _ideal[1].x, this.feet[1].planted.z - _ideal[1].z);
-            const first = Math.abs(eL - eR) < 1e-3 * scale ? p.lead : eL > eR ? 0 : 1;
-            this.phase = first === p.lead ? 0.999 : 0.499;
+            // Setting off forward or backward the rear foot goes first; sideways the leading one.
+            const facing = Math.abs(vel.x * s + vel.z * c) / speed;
+            const d = ((this.feet[0].planted.x - this.feet[1].planted.x) * vel.x + (this.feet[0].planted.z - this.feet[1].planted.z) * vel.z) / speed;
+            const first = facing < 0.6 || Math.abs(d) < 0.05 * scale ? p.lead : d < 0 ? 0 : 1;
+            this.phase = first === 0 ? 0.999 : 0.499;
           }
         }
         this.walking = true;
@@ -369,30 +402,45 @@ export class FootPlanter {
         for (const i of FEET) {
           const f = this.feet[i];
           const o = this.feet[i === 0 ? 1 : 0];
-          if (f.swinging || (o.swinging && o.u < 0.5)) continue;
+          if (f.swinging || (o.swinging && o.u < 0.5 && p.swing < 0.5)) continue;
           const d = ((f.planted.x - _ideal[i].x) * vel.x + (f.planted.z - _ideal[i].z) * vel.z) / speed;
-          if (d < -(ahead + 0.1 * scale)) {
-            this.phase = ((i === p.lead ? 0 : 0.5) + 0.999) % 1;
+          // (A foot that still points across the way of travel cannot roll over its toes: sooner.)
+          const along = Math.abs(vel.x * Math.sin(f.curYaw) + vel.z * Math.cos(f.curYaw)) / speed;
+          if (d < -Math.min(travel - ahead + 0.1 * scale, (0.36 + 0.4 * along) * scale)) {
+            this.phase = ((i === 0 ? 0 : 0.5) + 0.999) % 1;
             break;
           }
         }
         const prev = this.phase;
         this.phase = (this.phase + dt * cyc) % 1;
         for (const i of FEET) {
-          const trigger = i === p.lead ? 0 : 0.5;
+          const trigger = i === 0 ? 0 : 0.5;
           const since = (this.phase - trigger + 1) % 1;
           const crossed = since < ((this.phase - prev + 1) % 1) || (prev === this.phase && since === 0);
           const f = this.feet[i];
           if (!crossed || f.swinging) continue;
           this.beginStep(i, _ideal[i], idealYaw[i], vel, speed, p, scale, ahead);
           f.dur = swing;
+          f.skew = 0.8;
+          f.stride = true;
+          f.lift = p.lift;
           // Already this far into the swing (it should have started between two frames); the
           // time elapsed this frame is part of that, so it is not advanced again.
           f.u = Math.max(0, Math.min(0.5, since / cyc / swing));
           f.yawE0 = smoothstep(f.u);
           f.fresh = true;
         }
-      } else this.walking = false;
+        // Highest over the straight leg when walking, in the middle of the flight when running
+        // (the two feet are half a cycle apart, so the body rises twice per cycle).
+        const bobK = Math.min(1, Math.abs(p.swing - 0.5) / 0.1);
+        const mid = Math.cos(4 * Math.PI * (this.phase - (p.swing - 0.5) / 2));
+        const goal = (p.swing > 0.5 ? mid : -mid) * bobK;
+        this.bob += (goal - this.bob) * (1 - Math.exp(-dt * 30));
+      } else {
+        this.walking = false;
+        for (const f of this.feet) if (f.swinging && f.stride) f.dur = Math.min(f.dur, 0.24);
+        this.bob *= Math.exp(-dt * 12);
+      }
       // Decide which planted foot needs to step.
       const need = _need;
       need[0] = 0;
@@ -407,9 +455,9 @@ export class FootPlanter {
         const hipZ = rootPos.z + (-(i === 0 ? 0.1 : -0.1) * bulk * s) * scale;
         const reach = Math.hypot(f.planted.x - hipX, f.planted.z - hipZ) / scale;
         // Over-stretched, or the body turned so far over the foot that the leg would twist.
-        const urgent = reach > 0.6 || yawErr > 1.6;
+        const urgent = reach > (cyc > 0 ? 0.74 : 0.6) || yawErr > 1.6;
         // While walking the cadence decides; only over-stretch / a sharp turn steps here.
-        if (cyc > 0 && !urgent && err < 0.6 * scale && yawErr < 0.95) continue;
+        if (cyc > 0 && !urgent && err < 0.74 * scale && yawErr < 0.95) continue;
         if (err > p.threshold * scale || yawErr > 0.95 || urgent) need[i] = err / scale + (urgent ? 10 : 0) + (i === p.lead ? 0.001 : 0);
       }
       const order = need[0] >= need[1] ? ORDER_L : ORDER_R;
@@ -447,7 +495,7 @@ export class FootPlanter {
       f.toYaw = f.toYaw + wrap(idealYaw[i] - f.toYaw) * steer;
       const e = smoothstep(f.u);
       f.cur.lerpVectors(f.from, f.to, e);
-      f.cur.y = Math.sin(Math.PI * f.u) * f.lift * scale;
+      f.cur.y = Math.sin(Math.PI * Math.pow(f.u, f.skew)) * f.lift * scale;
       f.curYaw = f.fromYaw + wrap(f.toYaw - f.fromYaw) * (f.yawE0 > 0 ? Math.max(0, (e - f.yawE0) / (1 - f.yawE0)) : e);
       gait += (i === 0 ? 1 : -1) * Math.sin(Math.PI * f.u);
       if (f.u >= 1 - 1e-6) {
@@ -461,6 +509,11 @@ export class FootPlanter {
       }
     }
     this.gait = gait;
+    this.ankles(vel, speed, p, scale, dt);
+    const dz = ((this.feet[0].cur.x - this.feet[1].cur.x) * s + (this.feet[0].cur.z - this.feet[1].cur.z) * c) / scale;
+    const reachZ = Math.max(0.35, p.stride * (1 - p.swing));
+    const splitGoal = this.walking ? Math.max(-1, Math.min(1, dz / reachZ)) : 0;
+    this.split += (splitGoal - this.split) * (1 - Math.exp(-dt * 24));
 
     this.writeBack(pose, rootPos, rootYaw, c, s, scale, tilt);
     // Lower the pelvis where a leg would over-stretch. Planted feet are a hard constraint (so they
@@ -471,8 +524,17 @@ export class FootPlanter {
       const f = this.feet[i];
       if (!f.swinging) continue;
       const k = smoothstep(Math.min(1, f.u));
-      _land.copy(f.cur).lerp(_lf.copy(f.to).setY(0), k);
+      _land.copy(f.stride ? _ideal[i] : f.cur);
+      if (f.stride) _land.y = 0;
+      // A stride lands (1 − u)·dur from now: judge the leg as it will be then, not from here.
+      _lf.copy(f.to).setY(0);
+      if (f.stride) _lf.addScaledVector(vel, -f.dur * (1 - f.u));
+      _land.lerp(_lf, k);
       toLocal(_land, i === 0 ? pose.footL : pose.footR, rootPos, c, s, scale);
+      if (f.stride) {
+        if (i === 0) pose.footPitchL = Math.min(0, f.pitch);
+        else pose.footPitchR = Math.min(0, f.pitch);
+      }
       left = Math.min(left, (1 - f.u) * f.dur);
     }
     const all = pose.pelvis.y - fitPelvisY(pose, bulk, true, true);
@@ -488,6 +550,36 @@ export class FootPlanter {
     if (tilt && this.drop > 0) {
       _piv.y = pose.pelvis.y;
       this.writeBack(pose, rootPos, rootYaw, c, s, scale, tilt);
+    }
+  }
+
+  /** Heel-to-toe: the heel peels off while the leg trails, the toes lift before the heel lands. */
+  private ankles(vel: THREE.Vector3, speed: number, p: StepParams, scale: number, dt: number): void {
+    const moving = this.walking && speed > 0.4;
+    for (const i of FEET) {
+      const f = this.feet[i];
+      const along = speed > 0.01 ? (vel.x * Math.sin(f.curYaw) + vel.z * Math.cos(f.curYaw)) / speed : 0;
+      const k = p.roll * (moving ? 1 : 0);
+      const fwd = Math.max(0, along) * k;
+      const back = Math.max(0, -along) * k;
+      const run = Math.max(0, Math.min(1, (p.swing - 0.42) / 0.18));
+      const push = 1 + 0.12 * run;
+      let goal = 0;
+      let rate = 28;
+      if (f.swinging) {
+        const u = f.u;
+        const toe = 1 - smoothstep(Math.min(1, u / (0.55 + 0.1 * run)));
+        const heel = smoothstep(Math.max(0, Math.min(1, (u - 0.55) / 0.35)));
+        goal = fwd * (toe * push - heel * (0.34 - 0.14 * run)) + back * heel * 0.4;
+      } else if (moving) {
+        const d = ((f.cur.x - _ideal[i].x) * vel.x + (f.cur.z - _ideal[i].z) * vel.z) / speed / scale;
+        const far = p.stride * (1 - p.swing) * (1 - LAND_AHEAD);
+        const t = Math.max(0, Math.min(1, (-d - far * 0.12) / (far * 0.8)));
+        goal = fwd * Math.pow(t, 1.9 - 0.7 * run) * push;
+        rate = goal > f.pitch ? 90 : 40;
+      }
+      f.pitch += (goal - f.pitch) * (1 - Math.exp(-dt * rate));
+      if (Math.abs(f.pitch) < 1e-4) f.pitch = 0;
     }
   }
 
@@ -507,6 +599,8 @@ export class FootPlanter {
       pose.footL.sub(_piv).applyQuaternion(_qi).add(_piv);
       pose.footR.sub(_piv).applyQuaternion(_qi).add(_piv);
     }
+    pose.footPitchL = this.feet[0].pitch;
+    pose.footPitchR = this.feet[1].pitch;
     pose.footYawL = wrap(this.feet[0].curYaw - rootYaw);
     pose.footYawR = wrap(this.feet[1].curYaw - rootYaw);
   }
@@ -531,6 +625,8 @@ export class FootPlanter {
     f.fresh = false;
     f.u = 0;
     f.yawE0 = 0;
+    f.skew = 1;
+    f.stride = false;
     f.ahead = ahead;
     f.from.copy(f.planted);
     f.fromYaw = f.plantedYaw;
@@ -555,10 +651,12 @@ export function fitPelvisY(pose: Pose, bulk = 1, useL = true, useR = true): numb
     const foot = k === 0 ? pose.footL : pose.footR;
     const hx = (k === 0 ? 1 : -1) * 0.1 * bulk;
     _hip.set(pose.pelvis.x + hx * cy, 0, pose.pelvis.z - hx * sy);
-    const h = Math.hypot(foot.x - _hip.x, foot.z - _hip.z);
+    const yaw = k === 0 ? pose.footYawL : pose.footYawR;
+    ankleOffset(k === 0 ? pose.footPitchL : pose.footPitchR, _ank);
+    const h = Math.hypot(foot.x + _ank.f * Math.sin(yaw) - _hip.x, foot.z + _ank.f * Math.cos(yaw) - _hip.z);
     const reach = LEG * 0.975;
     if (h >= reach) continue;
-    const y = foot.y + ANKLE + Math.sqrt(reach * reach - h * h) + 0.02;
+    const y = foot.y + _ank.y + Math.sqrt(reach * reach - h * h) + 0.02;
     maxY = Math.min(maxY, y);
   }
   // Never drop more than 22 cm (beyond that the planter steps instead).

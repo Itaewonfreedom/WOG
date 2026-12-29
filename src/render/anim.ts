@@ -302,6 +302,7 @@ const K = {
   standoffCharge: { hand: [-0.1, 1.7, 0.0], blade: [0, 0.6, -0.8], lean: 0.35, pelvisY: 0.84, step: 0.35 } as Key,
   issenStrike: { hand: [-0.1, 1.1, 0.5], blade: [0.2, -0.1, 1], edge: [0, 1, 0], torso: 0.1, lean: 0.35, pelvisY: 0.8, step: 0.45 } as Key,
   issenZanshin: { hand: [-0.5, 1.12, -0.02], blade: [-0.82, -0.15, -0.55], edge: [0, 1, 0], torso: -0.7, lean: 0.22, pelvisY: 0.76, step: 0.6, lhand: [0.3, 1.1, 0.3], head: 0.4 } as Key,
+  walkRanger: { hand: [-0.32, 0.84, 0.12], blade: [-0.05, -0.45, 1], lhand: [0.33, 0.9, 0.12], lblade: [0.9, 0.1, 0.45] } as Key,
   runRanger: { hand: [-0.3, 0.98, -0.05], blade: [-0.15, -0.25, -1], lhand: [0.26, 1.05, 0.2] } as Key,
   archerDraw: { lhand: [0.08, 1.48, 0.55], lblade: [0.1, 1, 0.1], ledge: [0, 0, 1], torso: 0.5, pelvisY: 0.9, head: -0.4, step: 0.12 } as Key,
   // Victims
@@ -620,8 +621,19 @@ export class Animator {
     // Feet: the support foot stays locked in world space, the moving foot steps. Ideally the feet
     // point roughly where the hips do (e.g. the archer's side-on stance).
     clonePose(this.animPose, this.pose);
-    this.pose.footYawL += this.pose.pelvisYaw * 0.8;
-    this.pose.footYawR += this.pose.pelvisYaw * 0.8;
+    const hipYaw = (this.pose.pelvisYaw - this.gaitYaw) * 0.8;
+    this.pose.footYawL += hipYaw;
+    this.pose.footYawR += hipYaw;
+    // Travelling, the feet leave the fighting stance: they swing past each other evenly on either
+    // side of the line of travel (a stance's fixed lead foot would make every other step short).
+    const walkK = a.kind === 'free' || a.kind === 'fear' || a.kind === 'heal' ? 1 : a.kind === 'guard' || a.kind === 'standoff' ? 0.75 : a.kind === 'aim' ? 0.6 : 0;
+    this.travelK += (walkK * smooth((speed - 0.15) / 0.7) - this.travelK) * (1 - Math.exp(-dtSim * 12));
+    const tz = 1 - this.travelK * Math.min(1, Math.abs(lz) * 1.3);
+    this.pose.footL.z *= tz;
+    this.pose.footR.z *= tz;
+    const narrow = 1 - 0.38 * this.travelK * Math.abs(lz);
+    this.pose.footL.x *= narrow;
+    this.pose.footR.x *= narrow;
     _vel.set(vx, 0, vz);
     const mode = this.feetMode(f, this.pose, t);
     this.planter.update(this.pose, root, yaw + this.pose.bodyYaw, f.size, _vel, dtSim, mode, this.stepParams(f, t, speed, lx, lz), 1);
@@ -1403,24 +1415,43 @@ export class Animator {
         this.fixHands(out);
       }
     }
-    if (!moving) return;
-    const run = clamp01((speed - 2.5) / 3);
-    const walk = Math.min(1, speed / 3);
+    this.gaitYaw = 0;
+    if (!moving) {
+      this.strollK *= Math.exp(-this.dtSim * 8);
+      return;
+    }
+    const run = clamp01((speed - 2.5) / 2.6);
+    const walk = Math.min(1, speed / 1.6);
     const g = this.planter.gait;
-    // Pelvis rides highest mid-stride and dips as the foot lands.
-    out.pelvis.y -= (1 - Math.abs(g)) * (0.03 + 0.03 * run) * walk * this.bobK;
-    out.lean += lz * run * 0.24;
+    const split = this.planter.split;
+    // Upright walk: the hips ride a little higher than in the fighting stance and rise and fall
+    // with each step; the weight shifts over the standing leg.
+    out.pelvis.y += (this.planter.bob * (0.018 + 0.017 * run) + 0.045 - 0.02 * run) * walk * this.bobK;
+    out.pelvis.x -= g * 0.022 * walk * this.bobK;
+    out.lean += lz * run * 0.2;
     out.roll += -lx * run * 0.1;
     if (k !== 'free') {
       out.torsoYaw += g * 0.06 * walk;
       return;
     }
     // The hips turn with the striding leg, the chest counters, the head stays on the enemy.
-    const twist = g * (0.1 * walk + 0.2 * run) * (lz < -0.3 ? -1 : 1);
-    out.pelvisYaw -= twist * 0.5;
-    out.torsoYaw += twist * 1.5;
-    out.headYaw -= twist;
+    // Largest as the feet land (the legs at full stretch), zero as they pass.
+    const twist = split * (0.12 * walk + 0.1 * run);
+    this.gaitYaw = -twist;
+    out.pelvisYaw -= twist;
+    out.torsoYaw += twist * 2.1;
+    out.headYaw -= twist * 1.1;
     out.roll += g * 0.035 * walk;
+    // (eased slowly, so braking from a run does not wave the sword through this pose)
+    this.strollK += (walk * (1 - run) - this.strollK) * (1 - Math.exp(-this.dtSim * 4));
+    if (this.family === 'ranger') {
+      // Strolling: the sword arm hangs, the point low.
+      const w = this.strollK * 0.75;
+      const key = this.kp(K.walkRanger);
+      out.handR.lerp(key.handR, w);
+      out.handL.lerp(key.handL, w);
+      slerpDir(out.bladeR, key.bladeR, w, out.bladeR);
+    }
     if (this.family === 'ranger' && run > 0) {
       const runKey = this.kp(K.runRanger);
       out.handR.lerp(runKey.handR, run);
@@ -1429,13 +1460,13 @@ export class Animator {
     }
     // Arms swing against the legs and ride up at the ends of the swing.
     const two = this.family === 'katana' || this.family === 'nodachi' || this.family === 'yari';
-    const arm = (0.05 * walk + 0.13 * run) * (two ? 0.35 : 1);
-    out.handR.z += g * arm;
-    out.handL.z -= g * arm * 1.35;
-    const ride = Math.abs(g) * 0.06 * run;
-    out.handR.y += ride - 0.025 * run * (1 - Math.abs(g));
-    out.handL.y += ride;
-    out.bladeR.y += g * 0.12 * run;
+    const arm = (0.09 * walk + 0.13 * run) * (two ? 0.3 : 1);
+    out.handR.z += split * arm;
+    out.handL.z -= split * arm * 1.2;
+    // Forward hands ride up, trailing hands drop (the forearm swings from the elbow).
+    out.handR.y += split * 0.07 * run * (two ? 0.3 : 1) + this.planter.bob * 0.012;
+    out.handL.y -= split * 0.08 * run * (two ? 0.3 : 1) - this.planter.bob * 0.012;
+    out.bladeR.y += split * 0.14 * run;
     out.bladeR.normalize();
     this.fixHands(out);
   }
@@ -1458,6 +1489,7 @@ export class Animator {
     const a = f.act;
     const P = this.params;
     P.stride = 0;
+    P.roll = 0;
     switch (a.kind) {
       case 'attack': {
         const tl = a.move ? swingTl(a.move) : null;
@@ -1519,19 +1551,29 @@ export class Animator {
         // Walk / run. Strafing leads with the foot on the moving side, retreating with the rear foot.
         P.threshold = Math.min(0.42, 0.14 + speed * 0.05);
         P.swingDur = Math.max(0.14, Math.min(0.3, 0.3 - speed * 0.03));
-        P.lift = Math.min(0.14, 0.04 + speed * 0.018);
+        const run = smooth((speed - 1.6) / 2.8);
+        const fwd = Math.abs(lz);
+        P.lift = 0.045 + 0.13 * run * (0.4 + 0.6 * fwd);
         P.allowBoth = false;
         P.lead = lx > 0.5 ? 0 : lx < -0.5 ? 1 : lz < -0.2 ? 1 : 0;
         P.weight = Math.min(1, 0.3 + speed * 0.08);
-        // Full left+right cycle length: longer strides as speed rises, but the stance travel
-        // (stride − speed × swing) stays within what the legs reach (≈ ±0.45 m of the hip).
-        // Sideways the legs spread less than they stride: shorter, quicker side steps.
-        P.stride = Math.min(1.4, 0.8 + speed * 0.12) * (1 - 0.3 * Math.min(1, Math.abs(lx)));
+        // Human gait: the stride grows with about the square root of speed. Walking keeps one foot
+        // down at all times; from a jog on both feet leave the ground between steps. Sideways the
+        // legs spread less than they stride: shorter, quicker side steps.
+        const guarded = a.kind === 'guard' || a.kind === 'aim' ? 0.8 : 1;
+        P.stride = 1.2 * Math.pow(Math.max(0.3, speed), 0.42) * (1 - 0.34 * Math.min(1, Math.abs(lx))) * (lz < -0.3 ? 0.8 : 1) * guarded;
+        P.swing = 0.4 + 0.25 * run;
+        P.roll = a.kind === 'guard' || a.kind === 'aim' ? 0.45 : 1;
         return P;
       }
     }
   }
-  private readonly params: StepParams = { threshold: 0.2, swingDur: 0.2, lift: 0.05, allowBoth: false, lead: 0, weight: 0.4, stride: 0 };
+  private readonly params: StepParams = { threshold: 0.2, swingDur: 0.2, lift: 0.05, allowBoth: false, lead: 0, weight: 0.4, stride: 0, swing: 0.4, roll: 0 };
+  /** 0 fighting stance … 1 walking / running gait (eased). */
+  private travelK = 0;
+  private strollK = 0;
+  /** Hip rotation that belongs to the stride (the feet do not turn with it). */
+  private gaitYaw = 0;
 }
 
 /**

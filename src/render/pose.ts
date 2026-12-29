@@ -35,6 +35,28 @@ export interface Pose {
   /** Foot yaw relative to the character (set by the foot planter; planted feet keep their world heading). */
   footYawL: number;
   footYawR: number;
+  /** Ankle work (rad): > 0 heel raised, rolling over the ball of the foot; < 0 toes raised, on the heel. */
+  footPitchL: number;
+  footPitchR: number;
+}
+
+export const ANKLE = 0.07;
+/** Ball of the foot / heel: distance ahead of / behind the ankle (m). */
+export const BALL = 0.11;
+export const HEEL = 0.085;
+
+/** Ankle relative to the flat footprint (x = along the foot's heading, y = up) at foot pitch `p`. */
+export function ankleOffset(p: number, out: { f: number; y: number }): { f: number; y: number } {
+  const c = Math.cos(p);
+  const s = Math.sin(p);
+  if (p >= 0) {
+    out.f = BALL + ANKLE * s - BALL * c;
+    out.y = ANKLE * c + BALL * s;
+  } else {
+    out.f = -HEEL + ANKLE * s + HEEL * c;
+    out.y = ANKLE * c - HEEL * s;
+  }
+  return out;
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -63,6 +85,8 @@ export function basePose(): Pose {
     bowInHand: 0,
     footYawL: 0,
     footYawR: 0,
+    footPitchL: 0,
+    footPitchR: 0,
   };
 }
 
@@ -89,6 +113,8 @@ export function clonePose(p: Pose, out: Pose = basePose()): Pose {
   out.bowInHand = p.bowInHand;
   out.footYawL = p.footYawL;
   out.footYawR = p.footYawR;
+  out.footPitchL = p.footPitchL;
+  out.footPitchR = p.footPitchR;
   return out;
 }
 
@@ -118,6 +144,8 @@ export function lerpPose(a: Pose, b: Pose, t: number, out: Pose): Pose {
   out.bowInHand = lerpN(a.bowInHand, b.bowInHand, t);
   out.footYawL = lerpN(a.footYawL, b.footYawL, t);
   out.footYawR = lerpN(a.footYawR, b.footYawR, t);
+  out.footPitchL = lerpN(a.footPitchL, b.footPitchL, t);
+  out.footPitchR = lerpN(a.footPitchR, b.footPitchR, t);
   return out;
 }
 
@@ -133,6 +161,8 @@ export function lerpPoseParts(a: Pose, b: Pose, uLegs: number, uTorso: number, u
   out.footL.lerpVectors(a.footL, b.footL, uLegs);
   out.footYawL = lerpN(a.footYawL, b.footYawL, uLegs);
   out.footYawR = lerpN(a.footYawR, b.footYawR, uLegs);
+  out.footPitchL = lerpN(a.footPitchL, b.footPitchL, uLegs);
+  out.footPitchR = lerpN(a.footPitchR, b.footPitchR, uLegs);
   out.bodyPitch = lerpN(a.bodyPitch, b.bodyPitch, uLegs);
   out.bodyRoll = lerpN(a.bodyRoll, b.bodyRoll, uLegs);
   out.bodyYaw = lerpN(a.bodyYaw, b.bodyYaw, uLegs);

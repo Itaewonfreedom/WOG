@@ -18,6 +18,8 @@ export class Fighter {
   radius: number;
   /** Planar velocity requested by locomotion (m/s). */
   vel: Vec2 = { x: 0, z: 0 };
+  /** Actual ground velocity while moving freely: follows `vel` with a little inertia. */
+  gait: Vec2 = { x: 0, z: 0 };
   /** Knock-back velocity (m/s), decays every tick. */
   kb: Vec2 = { x: 0, z: 0 };
   hp: number;

@@ -19,7 +19,7 @@ import { trailSpec, type TrailSpec } from '../src/render/trail-spec';
 import { CameraRig } from '../src/render/camera';
 import { TimingRings } from '../src/render/timing-ring';
 import { contactClear } from '../src/core/ai';
-import { applyKey, basePose, slerpDir, type Pose } from '../src/render/pose';
+import { ankleOffset, applyKey, BALL, basePose, HEEL, slerpDir, type Pose } from '../src/render/pose';
 import { Driver, duel } from './helpers';
 
 // ── Harness: the same per-frame path as Game.syncViews ─────────────────────
@@ -152,8 +152,16 @@ function duelWorld(arch: 'dummy' | 'ronin' | 'armored' | 'spear' | 'shield', dis
   return { w, e };
 }
 
-const footWorld = (char: CharacterView, which: 'L' | 'R', out = new THREE.Vector3()) =>
-  (char as unknown as Record<string, THREE.Mesh>)[which === 'L' ? 'footLMesh' : 'footRMesh'].getWorldPosition(out);
+/** The footprint (where the flat foot stands), whatever the ankle is doing: found back from the
+ *  drawn foot through the point it rolls on — the ball with the heel up, the heel with the toes up. */
+const footWorld = (char: CharacterView, which: 'L' | 'R', out = new THREE.Vector3()) => {
+  const m = (char as unknown as Record<string, THREE.Mesh>)[which === 'L' ? 'footLMesh' : 'footRMesh'];
+  const e = new THREE.Euler().setFromQuaternion(m.quaternion, 'YXZ');
+  const contact = Math.abs(e.x) > 1.3 ? 0 : e.x >= 0 ? BALL : -HEEL;
+  out.set(0, 0, contact).applyQuaternion(m.quaternion).add(m.position);
+  if (contact) out.sub(new THREE.Vector3(Math.sin(e.y), 0, Math.cos(e.y)).multiplyScalar(contact));
+  return m.parent!.localToWorld(out);
+};
 
 function stanceKeyPose(kind: CharKind, key: Parameters<typeof applyKey>[1]): Pose {
   const fam = __animTest.FAMILY[kind];
@@ -335,7 +343,9 @@ describe('발 접지', () => {
       for (const [foot, side, i] of [[pose.footL, 1, 0], [pose.footR, -1, 1]] as const) {
         if (!v.anim.planter.isPlanted(i)) continue;
         const hip = new THREE.Vector3(pose.pelvis.x + side * 0.1, pose.pelvis.y - 0.02, pose.pelvis.z);
-        const ank = foot.clone().setY(foot.y + 0.07);
+        const off = ankleOffset(i === 0 ? pose.footPitchL : pose.footPitchR, { f: 0, y: 0 });
+        const yw = i === 0 ? pose.footYawL : pose.footYawR;
+        const ank = foot.clone().add(new THREE.Vector3(Math.sin(yw) * off.f, off.y, Math.cos(yw) * off.f));
         maxAnkleStretch = Math.max(maxAnkleStretch, hip.distanceTo(ank));
       }
     });
@@ -1459,7 +1469,7 @@ describe('리뷰 회귀 3', () => {
       sim.run(240, (f, v) => {
         if (f.id !== e.id || (f.act.kind !== 'finished' && f.act.kind !== 'dead')) return;
         falling++;
-        for (const s of ['L', 'R'] as const) lowest = Math.min(lowest, footWorld(v.char, s).y);
+        for (const s of ['L', 'R'] as const) lowest = Math.min(lowest, (v.char as unknown as Record<string, THREE.Mesh>)[`foot${s}Mesh`].getWorldPosition(new THREE.Vector3()).y);
       });
       expect(falling, how).toBeGreaterThan(30);
       expect(lowest, how).toBeGreaterThan(-0.005);
@@ -2068,6 +2078,78 @@ describe('리뷰 회귀 7 (카메라)', () => {
     cam.update(1 / 60, player, opts());
     expect(Math.abs(cam.yaw)).toBeLessThan(1e-6);
     expect(Math.abs(wrapPi(viewYawOf(cam)))).toBeLessThan(0.02);
+  });
+});
+
+describe('걸음걸이 (절지 않는다)', () => {
+  /** Steps of a fighter travelling straight ahead at `speed`: per foot, how far it lands ahead of
+   *  the other foot; time with both feet / no foot on the ground; peak heel lift while planted. */
+  function gait(kind: 'player' | 'ronin', speed: number) {
+    const w = soloWorld();
+    const e = kind === 'player' ? w.player : w.spawn('ronin', { x: 0, z: 12 }, Math.PI);
+    if (kind === 'ronin') e.brain = null;
+    const dir = kind === 'player' ? 1 : -1;
+    const sim = new Sim(w, 60);
+    // The analog stick is squared (fine control when walking).
+    if (kind === 'player') sim.move = { x: 0, z: Math.sqrt(speed / T.runSpeed) };
+    const step: [number[], number[]] = [[], []];
+    let both = 0;
+    let none = 0;
+    let n = 0;
+    let heel = 0;
+    let pelvis = Infinity;
+    for (let i = 0; i < 260; i++) {
+      if (kind === 'ronin') e.vel = { x: 0, z: -speed };
+      sim.frame((f, v, pose) => {
+        if (f !== e || i < 60) return;
+        const down = [v.anim.planter.isPlanted(0), v.anim.planter.isPlanted(1)];
+        n++;
+        if (down[0] && down[1]) both++;
+        if (!down[0] && !down[1]) none++;
+        if (down[0]) heel = Math.max(heel, pose.footPitchL);
+        pelvis = Math.min(pelvis, pose.pelvis.y);
+        for (const l of v.anim.landings) step[l.foot].push((v.anim.planter.worldFoot(l.foot).z - v.anim.planter.worldFoot(l.foot === 0 ? 1 : 0).z) * dir);
+      });
+    }
+    const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    return { l: avg(step[0]), r: avg(step[1]), count: [step[0].length, step[1].length], both: both / n, none: none / n, heel, pelvis };
+  }
+
+  it('좌우 보폭이 같고, 두 발이 서로를 앞질러 딛는다 (걷기·빠른 걸음·달리기, 레인저와 적)', () => {
+    for (const [kind, v] of [['player', 0.9], ['player', 1.7], ['player', 3], ['player', 5.4], ['ronin', 1.6], ['ronin', 3.4]] as const) {
+      const g = gait(kind, v);
+      const label = `${kind} ${v}m/s ${JSON.stringify(g)}`;
+      expect(g.l, label).toBeGreaterThan(0.2);
+      expect(g.r, label).toBeGreaterThan(0.2);
+      expect(Math.abs(g.l - g.r) / (g.l + g.r), label).toBeLessThan(0.08);
+      expect(Math.abs(g.count[0] - g.count[1]), label).toBeLessThanOrEqual(1);
+      expect(g.heel, label).toBeGreaterThan(0.4); // heel peels off before the foot leaves
+      expect(g.pelvis, label).toBeGreaterThan(0.8); // no squatting along
+    }
+  });
+
+  it('걷기에는 늘 한 발이 땅에 있고(양발 지지 구간 있음), 달리기에는 공중 구간이 있다', () => {
+    const walk = gait('player', 1.6);
+    expect(walk.none).toBe(0);
+    expect(walk.both).toBeGreaterThan(0.08);
+    const run = gait('player', 5.4);
+    expect(run.none).toBeGreaterThan(0.1);
+    expect(run.both).toBe(0);
+  });
+
+  it('출발·정지에 관성이 있다: 0.2초 안에 최고 속도, 순간이동하듯 멈추지 않는다', () => {
+    const w = soloWorld();
+    const sim = new Sim(w, 60);
+    sim.move = { x: 0, z: 1 };
+    sim.run(2);
+    expect(w.player.speed).toBeLessThan(T.runSpeed * 0.6);
+    sim.run(10);
+    expect(w.player.speed).toBeCloseTo(T.runSpeed, 1);
+    sim.move = { x: 0, z: 0 };
+    sim.run(2);
+    expect(w.player.speed).toBeGreaterThan(1);
+    sim.run(8);
+    expect(w.player.speed).toBeLessThan(0.01);
   });
 });
 
