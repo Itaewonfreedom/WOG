@@ -4,7 +4,7 @@ import { slerpDir } from './pose';
 // ── Sword trail ─────────────────────────────────────────────────────────────
 const TRAIL_CAP = 48;
 /** Seconds of simulation time a blade sample stays visible (fades linearly with age). */
-const TRAIL_LIFE = 0.1;
+const TRAIL_LIFE = 0.12;
 /** Ribbon cross-sections, spread evenly over TRAIL_LIFE (so the ribbon is the same at any refresh rate). */
 const TRAIL_VERTS = 32;
 /** Minimum simulation time between stored samples (very high refresh rates / deep slow-mo keep
@@ -58,11 +58,17 @@ export class SwordTrail {
       vertexShader: `attribute float alpha; varying float vA; varying float vEdge;
         void main(){ vA = alpha; vEdge = mod(float(gl_VertexID), 2.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 color; uniform float intensity; varying float vA; varying float vEdge;
-        void main(){ float a = vA * mix(0.25, 1.0, vEdge); gl_FragColor = vec4(color * intensity, a); }`,
+        void main(){
+          // A hard bright line at the point of the blade, and behind it a fan of dots that thins out.
+          vec2 c = mod(floor(gl_FragCoord.xy), 2.0);
+          float th = (c.x + 2.0 * abs(c.x - c.y) + 0.5) / 4.0;
+          bool line = vEdge > 0.86 && vA > 0.12;
+          if (!line && vA * (0.12 + 0.62 * vEdge * vEdge) < th) discard;
+          gl_FragColor = vec4(color * min(intensity, 1.15) * (line ? 1.1 : 0.94), 1.0);
+        }`,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;

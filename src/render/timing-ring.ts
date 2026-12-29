@@ -8,7 +8,7 @@ import { T } from '../core/tuning';
 const VISUAL_LEAD = 2;
 /** World radius of a fully open ring / of the target circle (metres at size 1). */
 const R_MAX = 1.2;
-const R_TARGET = 0.4; // fraction of R_MAX
+const R_TARGET = 0.5; // fraction of R_MAX
 
 /** Screen-edge placement of rings whose attacker is out of view (NDC limits, depth in metres). */
 const EDGE_X = 0.86;
@@ -28,17 +28,17 @@ const FRAG = `
     float span = 0.96 - R0;
     float rc = R0 + span * uOpen;          // the closing ring
     float rb = R0 + span * uBand;          // outer edge of the answer window
-    float target = step(abs(r - R0), uLine);
+    float target = step(abs(r - R0), uLine * 0.8);
     // The window is a light checker of dots (never hides the fighter inside the ring).
     vec2 cell = floor(gl_FragCoord.xy);
     float checker = mod(cell.x + cell.y, 2.0);
-    float band = step(R0, r) * step(r, rb) * 0.3 * checker;
+    float band = step(R0 + 2.0 * uLine, r) * step(r, rb) * 0.16 * checker;
     bool inWindow = uOpen <= uBand;
     float ring = step(abs(r - rc), uLine * (inWindow ? 1.7 : 1.2));
     // Inside the window the hue stays (it says HOW to answer); the ring gets thicker instead.
     vec3 col = uColor;
     if (ring > 0.5) col = uOpen <= uIssen ? vec3(1.0, 0.82, 0.25) : inWindow ? mix(uColor, vec3(1.0), 0.2) : uColor;
-    float a = max(max(target * 0.85, band), ring);
+    float a = max(max(target * (inWindow ? 0.9 : 0.6), band), ring);
     if (a <= 0.0) discard;
     gl_FragColor = vec4(col, a * uAlpha);
   }`;

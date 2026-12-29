@@ -34,7 +34,7 @@ const _f = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 /** 도트 3D framing: a raised three-quarter view … */
-export const COMBAT_PITCH = 0.27;
+export const COMBAT_PITCH = 0.29;
 /** … whose view sits off the ranger→enemy line, so both fighters (and the enemy's whole
  *  wind-up) are seen side by side instead of the enemy hiding behind the ranger. */
 const DUEL_YAW_OFFSET = 0.55;
@@ -286,7 +286,7 @@ export class CameraRig {
     } else if (!holdView && this.sinceManual > 2) this.pitch += (COMBAT_PITCH - this.pitch) * approach(1.5, dt);
 
     this.aimBlend += ((opts.aiming ? 1 : 0) - this.aimBlend) * approach(12, dt);
-    const wantDist = 4.6 + Math.min(1.5, Math.max(0, opts.crowd - 1) * 0.5) - (opts.slowmo ? 0.4 : 0);
+    const wantDist = 4.25 + Math.min(1.1, Math.max(0, opts.crowd - 1) * 0.4) - (opts.slowmo ? 0.4 : 0);
     this.dist += (wantDist - this.dist) * approach(2.5, dt);
 
     // Follow framing.

@@ -25,7 +25,7 @@ interface Look {
 }
 
 const LOOKS: Record<CharKind, Look> = {
-  player: { skin: 0xe2b088, cloth: 0x74a85a, cloth2: 0x4e4438, trim: 0xd0442f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x23614e, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
+  player: { skin: 0xe2b088, cloth: 0x74a85a, cloth2: 0x4e4438, trim: 0xd0442f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x2f8064, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
   ronin: { skin: 0xd9a47e, cloth: 0x4a7cc8, cloth2: 0x5a6484, trim: 0xf2e8cc, metal: 0xe6ecf2, hat: 'jingasa', skirt: 'hakama', cape: null, armor: false, weapon: 'katana', offhand: 'none', bulk: 1 },
   shield: { skin: 0xd9a47e, cloth: 0xb07c4a, cloth2: 0x74685c, trim: 0xb23a2e, metal: 0xd8dee5, hat: 'jingasaDark', skirt: 'armor', cape: null, armor: true, weapon: 'shortyari', offhand: 'tate', bulk: 1.08 },
   spear: { skin: 0xd9a47e, cloth: 0x2fa098, cloth2: 0xa8824a, trim: 0xe0cf9c, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
@@ -265,7 +265,10 @@ function buildOffhand(kind: OffhandKind, look: Look): { group: THREE.Group; tip:
         addOutline(mesh);
         return mesh;
       };
-      put(disc(0.196, 0.022, steel), 0, -0.008, 0);
+      put(disc(0.196, 0.022, steel), 0, -0.004, 0);
+      const back = toonMat(0xffffff, { map: paint(20, 4, (x) => (x % 5 === 0 ? 0x4e3420 : x % 5 === 2 ? 0x8a6040 : 0x744c30)) });
+      put(part(loft([[-0.022, 0.08, 0.08], [-0.018, 0.176, 0.176], [-0.012, 0.18, 0.18]], { seg: 18 }), back, false), 0, 0, 0);
+      put(box(0.05, 0.03, 0.3, toonMat(0x3a2a20), false), 0, -0.03, 0);
       const planks = toonMat(0xffffff, { map: paint(20, 6, (x, y) => (y === 5 ? 0x5a3a24 : x % 5 === 0 ? shade(0x9a6a3c, 0.72) : 0x9a6a3c)) });
       put(part(loft([[0, 0.172, 0.172], [0.014, 0.165, 0.165], [0.034, 0.075, 0.075]], { seg: 14 }), planks), 0, 0, 0);
       put(part(loft([[0.02, 0.066, 0.066], [0.045, 0.052, 0.052], [0.062, 0.022, 0.022]], { seg: 10 }), steel), 0, 0, 0);
@@ -459,6 +462,11 @@ export class CharacterView {
         false,
       ),
     );
+    if (kimono) {
+      const knot = part(loft([[-0.035, 0.05, 0.022], [0, 0.065, 0.034], [0.035, 0.05, 0.022]], { seg: 8, n: 3 }), m(shade(look.cloth2, 0.72)), false);
+      knot.position.set(0, -0.185, -0.125 * bulk);
+      onTorso(knot);
+    }
     if (player) {
       const buckle = box(0.05, 0.05, 0.02, m(0xf0c050), false);
       buckle.position.set(0, -0.198, 0.112);
@@ -599,8 +607,12 @@ export class CharacterView {
       this.root.add(this.skirt);
     }
     if (look.cape !== null) {
-      this.cape = new Cape(0.6 * bulk, player ? 0.86 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? shade(look.cape!, 1.35) : y === 17 ? shade(look.cape!, 0.7) : (x + (y > 9 ? 1 : 0)) % 5 === 0 ? shade(look.cape!, 0.78) : (x + (y > 9 ? 1 : 0)) % 5 === 2 ? shade(look.cape!, 1.14) : look.cape!)), THREE.DoubleSide));
+      this.cape = new Cape((player ? 0.6 : 0.68) * bulk, player ? 0.86 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? shade(look.cape!, 1.35) : y === 17 ? shade(look.cape!, 0.7) : y === 1 || y === 2 ? shade(look.cape!, 1.3) : (x + (y > 9 ? 1 : 0)) % 5 === 0 ? shade(look.cape!, 0.64) : (x + (y > 9 ? 1 : 0)) % 5 === 2 ? shade(look.cape!, 1.24) : look.cape!)), THREE.DoubleSide));
       this.root.add(this.cape.group);
+    }
+    if (kind === 'boss') {
+      // Fur-dark mantle roll the cloak hangs from.
+      onTorso(part(loft([[0.13, 0.215, 0.165, 0, -0.03], [0.18, 0.2, 0.158, 0, -0.03], [0.225, 0.15, 0.125, 0, -0.03]], { seg: 14, openTop: true, openBottom: true, gap: [0.95, 0.9, 0.85] }), mt(foldTex(look.cape!, { w: 20, h: 5, every: 3, hem: shade(look.cape!, 0.6) }), THREE.DoubleSide)));
     }
     if (look.armor) {
       // Shoulder guards (sode): curved, laced plates hanging over the upper arm.
@@ -704,6 +716,9 @@ export class CharacterView {
       }
       if (kimono) {
         // V of skin, white under-collar, left side folded over the right.
+        // Family crest between the shoulder blades.
+        const bx = Math.min(x, 31 - x);
+        if (bx < 3 && y >= 5 && y <= 9 && bx + Math.abs(y - 7) < 3 && !(bx === 0 && y === 7)) return L.trim;
         const v = 6.5 - y;
         if (y < 7 && d < v * 0.42) return shade(L.skin, y < 3 ? 0.72 : 0.94);
         if (y < 8 && d < v * 0.42 + 1.3) return L.trim;
@@ -789,7 +804,7 @@ export class CharacterView {
               [[-0.17, 0.118, 0.112, 0, -0.018], [-0.08, 0.108, 0.118, 0, -0.016], [0.01, 0.108, 0.122, 0, -0.014], [0.08, 0.104, 0.12, 0, -0.014], [0.122, 0.078, 0.096, 0, -0.02], [0.144, 0.028, 0.044, 0, -0.026]],
               { seg: 16, gap: [0.72, 0.82, 0.84, 0.74, 0.42, 0.05] },
             ),
-            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? shade(c, 1.35) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.8) : c)), THREE.DoubleSide),
+            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? shade(c, 1.5) : y >= 10 ? shade(c, 0.62) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.92) : shade(c, 1.2))), THREE.DoubleSide),
           ),
         );
         // The hood's slack lies folded at the nape.
@@ -1000,7 +1015,7 @@ export class CharacterView {
     this.drape?.update(pel, hipQ, this.legJoints, dt);
     if (this.cape) {
       const tumble = Math.min(1, Math.max(Math.abs(Math.sin(p.bodyPitch / 2)), Math.abs(Math.sin(p.bodyRoll / 2))) * 4);
-      S.tmp.set(0, 0.47, -0.13 * bulk).applyQuaternion(chestQ).add(pel);
+      S.tmp.set(0, this.kind === 'boss' ? 0.5 : 0.47, -0.13 * bulk).applyQuaternion(chestQ).add(pel);
       this.cape.update(S.tmp, chestQ, p.pelvisYaw + p.torsoYaw, this.root, tumble, dt);
     }
     if (this.chestPlate) {
@@ -1141,6 +1156,22 @@ export class CharacterView {
       m.emissiveIntensity = v;
     }
   }
+
+  /** 1 solid … 0.3 mostly see-through (an enemy standing between the camera and the fight). */
+  setFade(k: number): void {
+    const solid = k > 0.97;
+    if (solid && this.solid) return;
+    this.solid = solid;
+    this.root.traverse((o) => {
+      if (o.name === 'ink') o.visible = solid;
+      const mat = (o as THREE.Mesh).material;
+      for (const mm of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+        const f = mm.userData.fade as { value: number } | undefined;
+        if (f) f.value = solid ? 1 : k;
+      }
+    });
+  }
+  private solid = true;
 
   setGlint(color: 'blue' | 'red' | null, t: number): void {
     const s = this.glintSprite;

@@ -12,6 +12,7 @@ import { emptyInput } from './core/input';
 import { startEnemyAttack } from './core/ai';
 import { createEnvironment, type Environment } from './render/environment';
 import { CharacterView, type CharKind } from './render/character';
+import { paint } from './render/sculpt';
 import { box, toonMat } from './render/voxel';
 import { Animator, actionTime } from './render/anim';
 import type { Landing } from './render/feet';
@@ -35,6 +36,8 @@ interface View {
   flash: number;
   lastFlash: number;
   flashColor: number;
+  /** 1 solid … see-through when blocking the camera. */
+  fade: number;
 }
 
 type State = 'title' | 'play' | 'pause' | 'result';
@@ -83,6 +86,8 @@ export class Game {
   private readonly mist = new Puffs(900, false);
   private readonly rings = new Rings();
   private readonly timing = new TimingRings();
+  private readonly starMeshes: THREE.Sprite[] = [];
+  private starNext = 0;
   private readonly decals = new Decals();
   private readonly glintTex = makeGlintTexture();
   private state: State = 'title';
@@ -119,6 +124,14 @@ export class Game {
     this.envQuality = this.settings.quality;
     this.cam = new CameraRig(1);
     this.scene.add(this.sparks.mesh, this.embers.points, this.mist.points, this.rings.group, this.decals.mesh, this.timing.group);
+    const starTex = paint(9, 9, (x, y) => (Math.abs(x - 4) + Math.abs(y - 4) < 2 || x === 4 || y === 4 ? 0xffffff : 0x000000));
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, color: 0xfff0cc, blending: THREE.AdditiveBlending, depthTest: false, transparent: true }));
+      sp.visible = false;
+      sp.renderOrder = 40;
+      this.starMeshes.push(sp);
+      this.scene.add(sp);
+    }
     this.devices = new InputDevices(this.renderer.domElement);
     this.touch = new TouchControls(document.body, () => {
       this.devices.lastDevice = 'touch';
@@ -371,13 +384,19 @@ export class Game {
     this.embers.update(simDt);
     this.mist.update(simDt);
     this.rings.update(simDt, this.cam.camera);
+    for (const sp of this.starMeshes) {
+      if (!sp.visible) continue;
+      sp.userData.life -= dt;
+      sp.visible = sp.userData.life > 0;
+      sp.scale.setScalar(sp.userData.size * (0.45 + (sp.userData.life / 0.07) * 0.75));
+    }
     this.decals.update(simDt);
 
     // Environment
     const pv = this.views.get(w.player.id);
     const focus = pv ? pv.char.root.position.clone() : V3();
     const benders = [...this.views.values()].slice(0, 8).map((v) => v.char.root.position);
-    this.env.update(this.time, dt * Math.max(0.25, w.timeScale), focus, benders);
+    this.env.update(this.time, dt * Math.max(0.25, w.timeScale), focus, benders, this.cam.camera.position);
 
     // Camera
     if (this.state === 'title') this.titleCamera(dt);
@@ -469,7 +488,7 @@ export class Game {
     const trailL = kind === 'duelist' ? new SwordTrail(0xd8d8d8) : null;
     this.scene.add(char.root, trail.mesh);
     if (trailL) this.scene.add(trailL.mesh);
-    v = { f, char, anim: new Animator(kind), trail, trailL, flash: 0, lastFlash: 0, flashColor: 0xffffff };
+    v = { f, char, anim: new Animator(kind), trail, trailL, flash: 0, lastFlash: 0, flashColor: 0xffffff, fade: 1 };
     this.views.set(f.id, v);
     return v;
   }
@@ -507,12 +526,13 @@ export class Game {
       // One short blink per blow — the body shows the rest.
       if (f.hitFlash > v.lastFlash) v.flash = 1;
       v.lastFlash = f.hitFlash;
-      v.flash = Math.max(0, v.flash - dt * 14);
+      v.flash = Math.max(0, v.flash - dt * 20);
       const broken = f.is('broken');
       const parry = !f.isPlayer && f.is('guard') && f.act.value === 1;
       if (broken) v.char.setFlash(0.25 + Math.sin(this.time * 14) * 0.15, 0xff2200);
       else if (parry && v.flash < 0.2) v.char.setFlash(0.14 + Math.sin(this.time * 9) * 0.08, 0x7fc4ff);
-      else v.char.setFlash(v.flash * 0.26, v.flashColor);
+      else v.char.setFlash(v.flash * 0.2, v.flashColor);
+      v.char.setFade(this.seeThrough(f, v, dt));
       v.char.setGlint(f.glint?.color ?? null, f.glint ? f.glint.t + alpha : 0);
       // Fire
       if (f.burning > 0 && simDt > 0 && Math.random() < 0.7) {
@@ -543,9 +563,30 @@ export class Game {
     }
   }
 
+  /** Enemies standing between the camera and the ranger turn see-through. */
+  private seeThrough(f: Fighter, v: View, dt: number): number {
+    let goal = 1;
+    const pv = this.views.get(this.world.player.id);
+    if (!f.isPlayer && pv && this.state === 'play' && !this.cam.inCinematic) {
+      const cam = this.cam.camera.position;
+      const p = pv.char.root.position;
+      const e = v.char.root.position;
+      const ax = p.x - cam.x;
+      const az = p.z - cam.z;
+      const L = Math.hypot(ax, az) || 1;
+      const along = ((e.x - cam.x) * ax + (e.z - cam.z) * az) / L;
+      const side = Math.abs((e.x - cam.x) * az - (e.z - cam.z) * ax) / L;
+      if (along > -0.3 && along < L - 0.55 && side < 0.75 + 0.5 * (1 - along / L)) goal = 0.3;
+    }
+    v.fade += Math.max(-dt * 6, Math.min(dt * 6, goal - v.fade));
+    return v.fade;
+  }
+
   private onLanding(f: Fighter, l: Landing): void {
     if (f.isPlayer) this.play('footstep', undefined, 0.25 + 0.5 * l.strength, 0.9 + Math.random() * 0.2);
     else if (l.strength > 0.6) this.play('footstep', l.pos, 0.3 * l.strength, 0.8 + Math.random() * 0.2);
+    // Running feet flick up blades of grass.
+    if (l.strength > 0.45) this.mist.emit(_focus.copy(l.pos).setY(0.05), 2, { color: Math.random() < 0.5 ? 0x93a85c : 0x5c7f42, speed: 1.3, size: 0.045, life: 0.45, gravity: 6, up: 1.2 });
     // A hard plant (stomp, dodge landing) kicks up a little dust — only where a foot actually landed.
     if (l.strength > 0.7) this.embers.emit(_focus.copy(l.pos).setY(0.04), 3, { color: 0xc9b894, speed: 0.5, size: 0.18, life: 0.4, grow: 0.5, alpha: 0.22 });
   }
@@ -709,14 +750,24 @@ export class Game {
     tv.anim.onHit(tgt, (dx * c - dz * s) / l, (dx * s + dz * c) / l, lat, type, heavy);
   }
 
+  /** A cross of light for three frames where the blade bites. */
+  private star(at: THREE.Vector3, size: number): void {
+    const m = this.starMeshes[(this.starNext = (this.starNext + 1) % this.starMeshes.length)];
+    m.userData.life = 0.07;
+    m.userData.size = size;
+    m.position.copy(at);
+    m.material.rotation = Math.random() * Math.PI;
+    m.visible = true;
+  }
+
   private blood(at: THREE.Vector3, n: number, dir?: THREE.Vector3, big = false): void {
     if (!this.settings.blood) {
       this.embers.emit(at, Math.ceil(n / 2), { color: 0xfff0d0, speed: 2.5, size: 0.05, life: 0.4 });
       return;
     }
-    this.mist.emit(at, n, { color: 0x7a0a08, speed: big ? 5.5 : 3.2, size: big ? 0.09 : 0.06, life: 0.7, gravity: 9, drag: 0.8, up: 0.4, dir, spread: dir ? 0.35 : 1, alpha: 0.95 });
+    this.mist.emit(at, n, { color: 0x7a0a08, speed: big ? 5.5 : 3.2, size: big ? 0.13 : 0.09, life: 0.7, gravity: 9, drag: 0.8, up: 0.4, dir, spread: dir ? 0.35 : 1, alpha: 0.95 });
     // A brighter core of drops right at the cut (no smoky cloud).
-    this.mist.emit(at, Math.ceil(n / 2), { color: 0xc01810, speed: big ? 3.4 : 2.2, size: big ? 0.075 : 0.05, life: 0.4, gravity: 7, drag: 1.4, up: 0.3, dir, spread: 0.5 });
+    this.mist.emit(at, Math.ceil(n / 2), { color: 0xe0281c, speed: big ? 3.8 : 2.6, size: big ? 0.11 : 0.08, life: 0.3, gravity: 7, drag: 1.4, up: 0.3, dir, spread: 0.5 });
     if (big || Math.random() < 0.35) this.decals.add(at.x + (dir?.x ?? 0) * 0.8, at.z + (dir?.z ?? 0) * 0.8, big ? 1.5 : 0.7 + Math.random() * 0.5);
   }
 
@@ -791,6 +842,7 @@ export class Game {
           const eff = ev.result === 'effective';
           this.play(ev.lethal ? 'kill' : eff ? 'hitEffective' : ev.heavy ? 'hitHeavy' : 'hitFlesh', at, 1);
           if (ev.lethal) this.play('hitHeavy', at, 0.9);
+          this.star(at, ev.lethal ? 1.25 : eff || ev.heavy ? 1 : 0.75);
           if (ev.result !== 'glance') this.blood(at, ev.lethal ? 26 : eff ? 16 : 10, dir, ev.lethal);
           this.cam.shake(ev.lethal ? 0.35 : eff || ev.heavy ? 0.25 : 0.14);
           if (eff) this.sparks.burst(at, 6, 0xfff2c0, 5, { life: 0.2 });

@@ -10,6 +10,7 @@
  * Conventions: Y up, 1 unit = 1 m, ground is flat (y = 0) inside arenaRadius + 4.
  */
 import * as THREE from 'three';
+import { paint } from './sculpt';
 
 export interface EnvironmentOptions {
   arenaRadius: number;          // fighting area radius in meters (≈24). Keep it walkable & readable.
@@ -20,7 +21,7 @@ export interface Environment {
   /** Call every rendered frame. time = total seconds (scaled game time is fine), dt = frame seconds.
    *  focus = world position the shadow camera should follow (the player).
    *  benders = up to 8 world positions (fighters) that push grass aside. */
-  update(time: number, dt: number, focus: THREE.Vector3, benders: THREE.Vector3[]): void;
+  update(time: number, dt: number, focus: THREE.Vector3, benders: THREE.Vector3[], eye?: THREE.Vector3): void;
   /** Main sun light (casts shadows). Characters added by other code will cast shadows via this light. */
   readonly sun: THREE.DirectionalLight;
   /** Normalized wind direction on the ground plane (x,z) – used by other effects. */
@@ -37,7 +38,7 @@ const C = {
   zenith: 0x1f1b48, skyUpper: 0x5e4585, horizon: 0xeea27c, sunGlow: 0xffbe6a, sunDisk: 0xfff3d2,
   cloudDark: 0x6e4c78, cloudLit: 0xffb27e,
   sunLight: 0xffcb98, hemiSky: 0xdcc6cc, hemiGround: 0x46503a, ambient: 0x8f8ac4,
-  groundA: 0x54784e, groundB: 0x6b8c56, groundDark: 0x3f6248, dirt: 0x9c8f78, field: 0xb89c52, litter: 0x8a2416,
+  groundA: 0x4c744a, groundB: 0x769a54, groundDark: 0x3a5e46, dirt: 0xa8896a, field: 0xb89c52, litter: 0x8a2416,
   grassRoot: 0x35593c, grassMid: 0x547c4a, grassTip: 0x93a85c,
   pampasRoot: 0x4c4c1c, pampasMid: 0xa08a3e, pampasTip: 0xd8b66c, plume: 0xd4b888,
   trunk: 0x3b2b24, stone: 0x8d877c, toriiRed: 0xb5341e, toriiBlack: 0x1c1614, lanternGlow: 0xffb45e, mote: 0xffa850,
@@ -51,6 +52,7 @@ const TORII_AZ = -0.42;                              // gate direction from aren
 const WIND_BASE = Math.PI + 0.33;                    // blowing mostly toward -x
 const SHADOW_HALF = 18;                              // shadow ortho box half-size (m)
 const TAU = Math.PI * 2;
+const FAR_EYE = new THREE.Vector3(1e4, 0, 1e4);
 
 // ---------------------------------------------------------------------------------------------
 // Small math helpers (deterministic RNG + value noise shared with the GLSL look).
@@ -353,7 +355,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const fog = new THREE.Fog(C.horizon, 45, 340);
+  const fog = new THREE.Fog(C.horizon, 18, 330);
   scene.fog = fog;
   const background = col(C.horizon);
   scene.background = background;
@@ -382,7 +384,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     const hw = outer ? 1.05 : 0.75;
     const along = smoothstep(-2, 2, u) * (1 - smoothstep(pathLen + 40, pathLen + 60, u));
     const m = (1 - smoothstep(hw * 0.6, hw * 1.4, Math.abs(v - pathCentre(u)))) * along;
-    return Math.max(m * (outer ? 1 : 0.45), (1 - smoothstep(2.0, 3.6, Math.hypot(x, z))) * 0.4);
+    return Math.max(m * (outer ? 1 : 0.45), (1 - smoothstep(1.6, 3.2, Math.hypot(x, z))) * 0.26);
   }
   const blockers: { x: number; z: number; r: number }[] = [];
   const blocked = (x: number, z: number, pad = 0) => blockers.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + pad) ** 2);
@@ -507,7 +509,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
 
   // Crimson maple trees just outside the arena (trunk → props, canopy → swaying foliage mesh).
   const trees: THREE.Vector4[] = [];
-  const treeSpots: [number, number, number][] = [[-0.5, 6.0, 1.25], [0.95, 7.0, 1.15], [2.0, 5.5, 1.3], [3.1, 7.5, 1.2], [-2.1, 6.5, 1.1]];
+  const treeSpots: [number, number, number][] = [[-0.5, 6.0, 1.25], [0.95, 7.0, 1.15], [2.0, 5.5, 1.3], [3.1, 7.5, 1.2], [-2.1, 6.5, 1.1], [0.42, 15, 1.35], [1.5, 17, 1.2], [-1.35, 14, 1.3], [-2.75, 16, 1.4]];
   for (const [da, dr, s] of treeSpots) {
     const a = TORII_AZ + da, r = R + dr;
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
@@ -518,18 +520,46 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     cylBetween(props, p0, p1, 0.36 * s, 0.26 * s, C.trunk);
     cylBetween(props, p1, p2, 0.26 * s, 0.17 * s, C.trunk);
     const crown = p2.clone().add(V(0, 0.9 * s, 0));
-    const blobs = high ? 22 : 14;
-    for (let i = 0; i < blobs; i++) {
-      const ang = rng() * TAU, rad = Math.sqrt(rng()) * 3.1 * s;
-      const c = crown.clone().add(V(Math.cos(ang) * rad, (rng() - 0.3) * 1.3 * s - rad * rad * 0.09, Math.sin(ang) * rad));
-      if (i < 5) cylBetween(props, p2, c.clone().lerp(p2, 0.25), 0.11 * s, 0.05 * s, C.trunk, 5);   // branches
-      const br = (0.75 + rng() * 0.6) * s;
-      const g = wobble(new THREE.IcosahedronGeometry(1, 1), 0.28, i * 7 + Math.round(x));
-      foliage.add(g, new THREE.Matrix4().compose(c, _q.setFromAxisAngle(UP, rng() * TAU), _s.set(br, br * 0.72, br)),
-        C.maple[Math.floor(rng() * C.maple.length)], 0.18);
-    }
-    trees.push(new THREE.Vector4(x, z, 4.2 * s, 0));
+    // Layered crown: three drooping shelves of foliage, dark underneath, fire-bright on top.
+    const lo = crown.y - 0.9 * s, hi = crown.y + 2.3 * s;
+    const light = (q: THREE.Vector3) => 0.5 + 0.95 * smoothstep(lo, hi, q.y);
+    const tiers: [number, number, number][] = high ? [[0, 2.7, 10], [0.95, 2.1, 8], [1.8, 1.15, 5]] : [[0, 2.6, 7], [0.95, 1.9, 5], [1.8, 1.0, 3]];
+    let first = 0;
+    tiers.forEach(([ty, tr, n], t) => {
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * TAU + rng() * 0.7 + t, rad = tr * s * (0.45 + 0.55 * Math.sqrt(rng())) * (i === 0 ? 0.2 : 1);
+        const c = crown.clone().add(V(Math.cos(ang) * rad, (ty + (rng() - 0.5) * 0.35) * s - rad * rad * 0.05, Math.sin(ang) * rad));
+        if (first++ < 6) cylBetween(props, p2, c.clone().lerp(p2, 0.25), 0.11 * s, 0.05 * s, C.trunk, 5);   // branches
+        const br = (0.8 + rng() * 0.5) * s * (1 - t * 0.12);
+        const g = wobble(new THREE.IcosahedronGeometry(1, 1), 0.5, i * 7 + t * 31 + Math.round(x));
+        const tone = t === 2 ? [2, 4, 4][i % 3] : t === 1 ? [1, 2, 0][i % 3] : [0, 3, 5][i % 3];
+        foliage.add(g, new THREE.Matrix4().compose(c, _q.setFromAxisAngle(UP, rng() * TAU), _s.set(br, br * 0.46, br)), C.maple[tone], 0.22, light);
+        // Ragged edge: loose sprays of leaves around the shelf.
+        for (let k = 0; k < (high ? 3 : 1); k++) {
+          const a2 = ang + (rng() - 0.5) * 1.6;
+          const e = c.clone().add(V(Math.cos(a2) * br * (0.85 + rng() * 0.35), (rng() - 0.65) * br * 0.5, Math.sin(a2) * br * (0.85 + rng() * 0.35)));
+          const q = 0.13 + rng() * 0.16;
+          foliage.add(new THREE.TetrahedronGeometry(1), trs(e.x, e.y, e.z, rng() * TAU, q * s * 1.6, q * s, q * s * 1.3), C.maple[Math.floor(rng() * C.maple.length)], 0.3, light);
+        }
+      }
+    });
+    if (trees.length < 5) trees.push(new THREE.Vector4(x, z, 4.2 * s, 0));
     blockers.push({ x, z, r: 1.1 });
+  }
+
+  // Dark pines behind the field: a mid-ground between the arena and the hills.
+  for (let i = 0; i < (high ? 14 : 8); i++) {
+    const a = rng() * TAU, r = R + 20 + rng() * 26, s = 1.1 + rng() * 0.9;
+    const x = Math.sin(a) * r, z = Math.cos(a) * r, y0 = terrainH(x, z);
+    if (pathMask(x, z) > 0.05 || blocked(x, z, 2)) continue;
+    const top = V(x + (rng() - 0.5) * 1.6 * s, y0 + 5.4 * s, z + (rng() - 0.5) * 1.2 * s);
+    cylBetween(props, V(x, y0 - 0.3, z), top, 0.24 * s, 0.09 * s, 0x3a2c28);
+    for (let k = 0; k < 5; k++) {
+      const u = 0.42 + k * 0.145;
+      const c = V(x, y0, z).lerp(top, u).add(V((rng() - 0.5) * 1.5 * s * (1 - u), 0, (rng() - 0.5) * 1.5 * s * (1 - u)));
+      const w = (2.0 - k * 0.3) * s;
+      foliage.add(wobble(new THREE.IcosahedronGeometry(1, 1), 0.4, i * 11 + k), trs(c.x, c.y, c.z, rng() * TAU, w, w * 0.26, w * 0.85), 0x35564a, 0.2, (q) => 0.7 + 0.6 * smoothstep(c.y - 0.3 * s, c.y + 0.4 * s, q.y));
+    }
   }
 
   // Rocks (flat-shaded, mossy tops).
@@ -540,6 +570,44 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     const g = wobble(new THREE.DodecahedronGeometry(1, 1), 0.35, i * 13);
     rocks.add(g, trs(x, terrainH(x, z) + s * 0.15, z, rng() * TAU, s * (1 + rng() * 0.6), s * 0.65, s), 0x7d786e, 0.15);
     blockers.push({ x, z, r: s * 1.2 });
+  }
+
+  // War banners (nobori) around the field, tugging at their poles.
+  let banner: [THREE.BufferGeometry, THREE.Material] | null = null;
+  {
+    const cloth = paint(10, 40, (x, y) => (y < 3 || y > 36 ? 0xb8322a : Math.abs(Math.hypot(x - 4.5, y - 10) - 2.6) < 0.8 ? 0x2a2024 : (y > 18 && y < 33 && x > 3 && x < 6 && y % 5 !== 0) ? 0x2a2024 : x === 0 ? 0xcfc4ac : 0xf0e8d4));
+    own(cloth);
+    const mat = own(new THREE.MeshLambertMaterial({ map: cloth, side: THREE.DoubleSide, emissive: 0x2a1c18 }));
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, U);
+      shader.vertexShader = 'uniform float uTime; uniform vec2 uWind; uniform float uWindAmp; uniform float uGust;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float fly = uv.x; float w = sin(uTime * 4.2 - uv.x * 3.0 + uv.y * 5.0 + position.x) * 0.5 + sin(uTime * 2.3 + uv.y * 3.0 + position.z) * 0.5;
+        transformed.xz += (vec2(-uWind.y, uWind.x) * w * 0.16 + uWind * (0.05 + 0.1 * uv.y)) * fly * (0.6 + uWindAmp + uGust * 1.5);`);
+    };
+    mat.customProgramCacheKey = () => 'wog-banner';
+    const P: number[] = [], N: number[] = [], T: number[] = [], I: number[] = [];
+    const n = high ? 9 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = TORII_AZ + 0.32 + ((i + 0.5) / n) * (TAU - 0.64), r = R + 1.3 + (i % 2) * 0.9;
+      const x = Math.sin(a) * r, z = Math.cos(a) * r;
+      if (blocked(x, z, 0.6)) continue;
+      cylBetween(props, V(x, -0.2, z), V(x, 3.55, z), 0.035, 0.028, 0x2c2320, 6);
+      const dx = Math.cos(a), dz = -Math.sin(a);                    // cloth hangs across the line of sight
+      cylBetween(props, V(x - dx * 0.05, 3.42, z - dz * 0.05), V(x + dx * 0.62, 3.42, z + dz * 0.62), 0.018, 0.018, 0x2c2320, 5);
+      const base = P.length / 3;
+      for (let v = 0; v <= 8; v++) for (let u = 0; u <= 3; u++) {
+        P.push(x + dx * (0.03 + 0.58 * (u / 3)), 3.4 - 2.45 * (v / 8), z + dz * (0.03 + 0.58 * (u / 3)));
+        N.push(dz, 0, -dx); T.push(u / 3, 1 - v / 8);
+        if (v < 8 && u < 3) { const k = base + v * 4 + u; I.push(k, k + 4, k + 1, k + 1, k + 4, k + 5); }
+      }
+      blockers.push({ x, z, r: 0.3 });
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
+    g.setIndex(I);
+    banner = [g, mat];
   }
 
   const propMat = own(new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -565,6 +633,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     return m;
   };
   addMesh(props.build(), propMat, true);
+  if (banner) addMesh(banner[0], banner[1], true);
   addMesh(rocks.build(), flatMat, true);
   addMesh(foliage.build(), leafMatC, true);
   addMesh(glow.build(), own(new THREE.MeshBasicMaterial({ vertexColors: true })), false, false);
@@ -598,7 +667,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
         float hw = mix(0.75, 1.05, outer) + (n - 0.5) * 0.6;
         float along = smoothstep(-2.0, 2.0, u) * (1.0 - smoothstep(uPathLen + 40.0, uPathLen + 60.0, u));
         float m = (1.0 - smoothstep(hw * 0.6, hw * 1.4, abs(v - sin(u * 3.14159265 / uPathLen) * 1.2))) * along;
-        return max(m * mix(0.45, 1.0, outer), (1.0 - smoothstep(2.0 + n, 3.6 + n, length(p))) * 0.4);
+        return max(m * mix(0.45, 1.0, outer), (1.0 - smoothstep(1.6 + n, 3.2 + n, length(p))) * 0.26);
       }
       ` + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
         // Pixel turf: the pattern is sampled on square tiles that double in size with distance (so
@@ -610,6 +679,9 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
         n1 = floor(n1 * 7.0 + 0.5) / 7.0; n2 = floor(n2 * 7.0 + 0.5) / 7.0; n3 = floor(n3 * 4.0 + 0.5) / 4.0;
         vec3 gc = mix(uGA, uGB, smoothstep(0.3, 0.7, n1));
         gc = mix(gc, uGDark, smoothstep(0.5, 0.78, n2) * 0.55) * (0.93 + 0.12 * n3);
+        // Flecks: seed heads catching the sun, small bare spots.
+        float fl = wog_hash(floor(vGWorld.xz / cell) + 3.7);
+        gc *= fl > 0.972 ? 1.35 : fl < 0.03 ? 0.72 : 1.0;
         float r = length(p);
         gc = mix(gc, uField * (0.7 + 0.25 * wog_noise(p * vec2(0.9, 0.25)) + 0.35 * n1), smoothstep(uArenaR + 1.0, uArenaR + 12.0, r) * 0.8);
         gc = mix(gc, uDirt * (0.82 + 0.3 * n3), pathMask(p, n2) * 0.85);
@@ -623,6 +695,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   const ground = addMesh(groundGeo, groundMat, false);
   ground.name = 'Ground';
 
+  const instanced: THREE.InstancedMesh[] = [];
   // --- grass fields ----------------------------------------------------------------------------
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpC = new THREE.Color();
   const tints = [[1, 1, 1], [0.92, 1.06, 0.84], [1.1, 0.96, 0.8], [1.05, 1.02, 0.95], [0.85, 0.95, 0.8]];
@@ -632,7 +705,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   };
 
   // Short arena turf (0.25–0.55 m inside the arena so feet stay readable).
-  const shortCount = high ? 14000 : 3000;      // tufts of 3 blades
+  const shortCount = high ? 14000 : 6000;      // tufts of 3 blades
   const shortMesh = new THREE.InstancedMesh(own(makeTuftGeometry(3)), own(makeGrassMaterial('short', U, {
     uRoot: { value: col(C.grassRoot) }, uMid: { value: col(C.grassMid) }, uTip: { value: col(C.grassTip) },
     uPlume: { value: col(C.plume) }, uStiff: { value: 0.5 }, uSss: { value: 0.55 },
@@ -641,6 +714,8 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   for (let tries = 0; placed < shortCount && tries < shortCount * 6; tries++) {
     const r = Math.sqrt(rng()) * (R + 4), a = rng() * TAU;
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
+    // Grass grows in patches with trodden clearings between them.
+    if (vnoise(x * 0.42 + 9, z * 0.42 - 4) < 0.5 && rng() < 0.62) continue;
     if (rng() < smoothstep(R + 0.5, R + 4, r) * 0.85) continue;          // tall pampas takes over outside
     const path = pathMask(x, z);
     if (rng() < path * 0.6 || blocked(x, z)) continue;
@@ -653,6 +728,51 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     placed++;
   }
   shortMesh.count = placed;
+
+  // Red spider lilies, white field flowers and pebbles, scattered in loose drifts.
+  {
+    const g = new THREE.BufferGeometry();
+    const stem = new THREE.BoxGeometry(0.014, 0.26, 0.014).toNonIndexed(); stem.translate(0, 0.13, 0);
+    const head = new THREE.OctahedronGeometry(0.055); head.scale(1, 0.7, 1); head.translate(0, 0.28, 0);
+    const P: number[] = [], N: number[] = [], K: number[] = [];
+    for (const [q, c] of [[stem, [0.18, 0.42, 0.16]], [head, [1, 1, 1]]] as [THREE.BufferGeometry, number[]][]) {
+      const pa = q.getAttribute('position'), na = q.getAttribute('normal');
+      for (let i = 0; i < pa.count; i++) { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); N.push(na.getX(i), na.getY(i), na.getZ(i)); K.push(...c); }
+      q.dispose();
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
+    const scatter = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, place: (i: number) => [number, number, number, number, number, number]) => {
+      const mesh = new THREE.InstancedMesh(own(geo), mat, n);
+      let k = 0;
+      for (let i = 0; i < n * 3 && k < n; i++) {
+        const [x, z, s, h, tone, y] = place(i);
+        const r = Math.hypot(x, z);
+        if (r < 2.5 || r > R + 3 || blocked(x, z) || pathMask(x, z) > 0.25) continue;
+        tmpM.compose(_v.set(x, y, z), tmpQ.setFromEuler(tmpE.set((rng() - 0.5) * 0.4, rng() * TAU, (rng() - 0.5) * 0.4)), _s.set(s, h, s));
+        mesh.setMatrixAt(k, tmpM);
+        mesh.setColorAt(k, tmpC.set(tone));
+        k++;
+      }
+      mesh.count = k;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      root.add(mesh);
+      instanced.push(mesh);
+    };
+    const drifts = Array.from({ length: 26 }, () => { const a = rng() * TAU, r = 3.5 + Math.sqrt(rng()) * (R - 1.5); return [Math.sin(a) * r, Math.cos(a) * r, rng() < 0.62 ? 0xe0382c : 0xf4ecd8] as const; });
+    const lam = own(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    scatter(g, lam, high ? 420 : 200, () => {
+      const d = drifts[Math.floor(rng() * drifts.length)], a = rng() * TAU, r = Math.abs(rng() + rng() - 1) * 1.9;
+      const s = 0.8 + rng() * 0.5;
+      return [d[0] + Math.cos(a) * r, d[1] + Math.sin(a) * r, s, s * (d[2] === 0xe0382c ? 1.25 : 0.8), d[2], 0];
+    });
+    scatter(new THREE.DodecahedronGeometry(0.07), own(new THREE.MeshLambertMaterial({ flatShading: true })), high ? 240 : 110, () => {
+      const a = rng() * TAU, r = 2.5 + Math.sqrt(rng()) * R, s = 0.5 + rng() * 1.1;
+      return [Math.sin(a) * r, Math.cos(a) * r, s, s * 0.55, [0x9a9284, 0x857c70, 0xb0a690][Math.floor(rng() * 3)], 0.01];
+    });
+  }
 
   // Tall susuki pampas in clumps, densest near the arena edge, thinning into the distance.
   const tallCount = high ? 12000 : 3000;
@@ -812,7 +932,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   const bufSize = new THREE.Vector2();
   const lpos = new THREE.Vector3(), lscale = new THREE.Vector3();
 
-  function update(time: number, dt: number, focus: THREE.Vector3, benders: THREE.Vector3[]): void {
+  function update(time: number, dt: number, focus: THREE.Vector3, benders: THREE.Vector3[], eye = FAR_EYE): void {
     dt = Math.min(Math.max(dt, 0), 0.1);
     lastFocus.copy(focus);
 
@@ -857,7 +977,9 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
       const dx = lp[i3] - focus.x, dz = lp[i3 + 2] - focus.z;
       if (lp[i3 + 1] < 0.02 || dx * dx + dz * dz > (LEAF_R + 10) ** 2) spawnLeaf(i, focus, false);
       tmpQ.setFromEuler(tmpE.set(lr[i3], lr[i3 + 1], lr[i3 + 2]));
-      const s = lk[i3];
+      // Never right in front of the lens.
+      const near = Math.hypot(lp[i3] - eye.x, lp[i3 + 1] - eye.y, lp[i3 + 2] - eye.z);
+      const s = lk[i3] * Math.max(0, Math.min(1, (near - 2.2) / 1.4));
       tmpM.compose(lpos.set(lp[i3], lp[i3 + 1], lp[i3 + 2]), tmpQ, lscale.set(s, s, s));
       leafMesh.setMatrixAt(i, tmpM);
     }
@@ -882,6 +1004,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     sun.shadow.dispose();
     for (const o of owned) o.dispose();
     shortMesh.dispose(); tallMesh.dispose(); leafMesh.dispose();
+    for (const m of instanced) m.dispose();
     owned.length = 0;
   }
 

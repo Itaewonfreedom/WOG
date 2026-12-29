@@ -27,7 +27,8 @@ export function toonMat(color: number, o: { emissive?: number; map?: THREE.Textu
     emissive: o.emissive ?? 0x000000,
     side: o.side ?? THREE.FrontSide,
   });
-  m.onBeforeCompile = figureLight;
+  m.userData.fade = { value: 1 };
+  m.onBeforeCompile = (shader) => figureLight(shader, m);
   m.customProgramCacheKey = () => 'wog-figure';
   return m;
 }
@@ -36,22 +37,35 @@ export function toonMat(color: number, o: { emissive?: number; map?: THREE.Textu
  * Light on people and things: three crisp bands with a cool violet shadow, and a warm rim where the
  * low sun catches the edge of the figure.
  */
-function figureLight(shader: { fragmentShader: string }): void {
-  shader.fragmentShader = shader.fragmentShader
+function figureLight(shader: { fragmentShader: string; uniforms: Record<string, THREE.IUniform> }, m: THREE.Material): void {
+  shader.uniforms.uFade = m.userData.fade as THREE.IUniform;
+  shader.fragmentShader = 'uniform float uFade;\n' + shader.fragmentShader
     .replace(
       '#include <gradientmap_pars_fragment>',
       `vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
         float d = dot( normal, lightDirection );
-        return d < -0.05 ? vec3( 0.34, 0.31, 0.44 ) : d < 0.42 ? vec3( 0.68, 0.65, 0.72 ) : vec3( 1.06 );
+        return d < -0.05 ? vec3( 0.46, 0.42, 0.58 ) : d < 0.42 ? vec3( 0.74, 0.71, 0.78 ) : vec3( 1.06 );
       }`,
     )
     .replace(
+      '#include <map_fragment>',
+      `// Seen through (standing between the camera and the fight): every other dot.
+      if ( uFade < 0.99 ) {
+        vec2 fc = mod( floor( gl_FragCoord.xy ), 2.0 );
+        if ( uFade < ( fc.x + 2.0 * abs( fc.x - fc.y ) + 0.5 ) / 4.0 ) discard;
+      }
+      #include <map_fragment>`,
+    )
+    .replace(
       '#include <opaque_fragment>',
-      `#if NUM_DIR_LIGHTS > 0
+      `outgoingLight += diffuseColor.rgb * vec3( 0.75, 0.6, 0.9 ) * 0.12 * max( vNormal.y, 0.0 );
+      #if NUM_DIR_LIGHTS > 0
         float rimEdge = 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ) * ( gl_FrontFacing ? 1.0 : -1.0 ), 0.0, 1.0 );
         float rimSun = dot( normalize( vNormal ), directionalLights[ 0 ].direction );
         if ( gl_FrontFacing && rimEdge > 0.62 && rimSun > 0.1 ) outgoingLight += directionalLights[ 0 ].color * ( 0.05 + 0.1 * diffuseColor.rgb );
       #endif
+      // Evening haze: figures further off sink a little into the dusk.
+      outgoingLight = mix( outgoingLight, vec3( 0.62, 0.42, 0.42 ), clamp( ( length( vViewPosition ) - 8.0 ) / 48.0, 0.0, 0.22 ) );
       #include <opaque_fragment>`,
     );
 }
