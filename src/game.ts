@@ -543,7 +543,7 @@ export class Game {
       let dy = f.yaw - f.prevYaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      const yaw = v.anim.drawYaw(f.prevYaw + dy * alpha, Math.max(simDt, dt * 0.5));
+      const yaw = v.anim.drawYaw(f.prevYaw + dy * alpha, Math.max(simDt, dt * 0.5), !f.is('free', 'guard', 'aim', 'dodge'));
       const pose = v.anim.update(f, w, alpha, simDt, _root.set(x, 0, z), yaw);
       v.char.root.position.set(x, 0, z);
       v.char.root.rotation.y = yaw + pose.bodyYaw;

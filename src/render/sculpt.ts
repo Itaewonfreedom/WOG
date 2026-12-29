@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { addOutline } from './voxel';
+import { addOutline, toonMat } from './voxel';
 
 // Sculpted figure parts for the dot renderer: bodies are lofts (stacked cross-sections) instead of
 // boxes, painted with small procedural pixel textures, and cloth that drapes over the legs.
@@ -264,6 +264,8 @@ export class Drape {
   private readonly cx: Float32Array;
   private readonly cz: Float32Array;
   private init = false;
+  /** How much of its length the cloth still hangs (1 standing). */
+  private short = 1;
   private readonly beads = Array.from({ length: BEADS * 2 }, () => [0, 0, 0, 0]);
   private readonly seg: number;
   private readonly legs = [0, 1].map(() => [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
@@ -333,18 +335,25 @@ export class Drape {
         b[2] = _p.z;
         b[3] = thigh ? 0.108 - 0.03 * u : 0.078 - 0.016 * u;
       }
+    // Knees drawn up to the chest (tucked in a roll, lying curled up): the cloth rides up with the
+    // thighs instead of standing there as an empty tube.
+    const knees = (this.legs[0][1].y + this.legs[1][1].y) / 2;
+    const fold = clamp01((knees + 0.16) / 0.26);
+    const want = 1 - 0.6 * fold * fold * (3 - 2 * fold);
+    this.short += (want - this.short) * (this.init ? 1 - Math.exp(-dt * 30) : 1);
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
+      const y = rows[0].y + (row.y - rows[0].y) * this.short;
       for (let l = 0; l < 2; l++) {
         const [h, k, a] = this.legs[l];
-        if (row.y >= k.y || a.y >= k.y) _p.lerpVectors(h, k, clamp01((h.y - row.y) / Math.max(0.05, h.y - k.y)));
-        else _p.lerpVectors(k, a, clamp01((k.y - row.y) / Math.max(0.05, k.y - a.y)));
+        if (y >= k.y || a.y >= k.y) _p.lerpVectors(h, k, clamp01((h.y - y) / Math.max(0.05, h.y - k.y)));
+        else _p.lerpVectors(k, a, clamp01((k.y - y) / Math.max(0.05, k.y - a.y)));
         px[l] = _p.x;
         pz[l] = _p.z;
       }
       // Lower cloth trails further behind the legs.
       const lag = this.init ? 1 - Math.exp(-dt * (38 - 22 * (i / rows.length))) : 1;
-      const hang = clamp01((rows[0].y - row.y) / 0.12);
+      const hang = clamp01((rows[0].y - y) / 0.12);
       this.cx[i] += (((px[0] + px[1]) / 2) * hang - this.cx[i]) * lag;
       this.cz[i] += (((pz[0] + pz[1]) / 2) * hang - this.cz[i]) * lag;
       for (let j = 0; j <= seg; j++) {
@@ -356,7 +365,7 @@ export class Drape {
         for (let l = 0; l < 2; l++) need = Math.max(need, ((px[l] - this.cx[i]) * s + (pz[l] - this.cz[i]) * c + row.leg) * hang);
         for (let b = 0; b < nb; b++) {
           const B = this.beads[b];
-          const h2 = B[3] * B[3] - (B[1] - row.y) * (B[1] - row.y);
+          const h2 = B[3] * B[3] - (B[1] - y) * (B[1] - y);
           if (h2 > 0) need = Math.max(need, (B[0] - this.cx[i]) * s + (B[2] - this.cz[i]) * c + Math.sqrt(h2));
         }
         if (this.split > 0) {
@@ -366,7 +375,7 @@ export class Drape {
           // …but never into a leg: at least as far out as the limb itself in this direction.
           for (let b = 0; b < nb; b++) {
             const B = this.beads[b];
-            const h2 = B[3] * B[3] - (B[1] - row.y) * (B[1] - row.y);
+            const h2 = B[3] * B[3] - (B[1] - y) * (B[1] - y);
             if (h2 <= 0) continue;
             const bx = B[0] - this.cx[i];
             const bz = B[2] - this.cz[i];
@@ -378,13 +387,13 @@ export class Drape {
         const k = i * (seg + 1) + j;
         const v = this.init ? this.r[k] + (goal - this.r[k]) * (1 - Math.exp(-dt * (goal > this.r[k] ? 60 : 12))) : goal;
         this.r[k] = Math.max(v, need - 0.012);
-        pos.setXYZ(k, this.cx[i] + s * this.r[k], row.y, this.cz[i] + c * this.r[k]);
+        pos.setXYZ(k, this.cx[i] + s * this.r[k], y, this.cz[i] + c * this.r[k]);
       }
     }
     for (let i = 0; i < rows.length; i++) {
       const u = Math.max(0, i - 1);
       const d = Math.min(rows.length - 1, i + 1);
-      const dy = rows[u].y - rows[d].y;
+      const dy = (rows[u].y - rows[d].y) * this.short;
       for (let j = 0; j <= seg; j++) {
         const th = -Math.PI + (2 * Math.PI * j) / seg;
         const k = i * (seg + 1) + j;
@@ -406,3 +415,136 @@ export class Drape {
 }
 const _q = new THREE.Quaternion();
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+// ── Fewer draw calls ────────────────────────────────────────────────────────
+/**
+ * Bake the rigid parts below `root` (they never move against each other) into one mesh: their
+ * pictures and plain colours go into one small atlas, their ink shells share the same vertices.
+ * Parts for which `keep` answers true — anything animated, repainted or hidden on its own — stay.
+ * Returns the materials it made and those it replaced (which other parts may still be using).
+ */
+export function fuse(root: THREE.Object3D, keep: (o: THREE.Object3D) => boolean): { made: THREE.MeshToonMaterial[]; gone: THREE.Material[] } {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map<string, { mesh: THREE.Mesh; m: THREE.Matrix4; ink: boolean }[]>();
+  const walk = (o: THREE.Object3D): void => {
+    for (const c of o.children) {
+      if (c.name === 'ink' || keep(c)) continue;
+      const mesh = c as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshToonMaterial | undefined;
+      if (mesh.isMesh && mat && !Array.isArray(mat) && mat.isMeshToonMaterial && mesh.geometry.getAttribute('uv')) {
+        const key = `${mat.emissive.getHex()}|${mesh.name === 'armor' ? 'armor' : ''}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key)!.push({ mesh, m: new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld), ink: mesh.children.some((k) => k.name === 'ink') });
+      }
+      walk(c);
+    }
+  };
+  walk(root);
+  const made: THREE.MeshToonMaterial[] = [];
+  const gone: THREE.Material[] = [];
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    // Atlas: every part's picture side by side (a plain colour takes one dot).
+    const pics = list.map(({ mesh }) => {
+      const mat = mesh.material as THREE.MeshToonMaterial;
+      const img = (mat.map as THREE.DataTexture | null)?.image as { width: number; height: number; data: Uint8Array } | undefined;
+      if (img) return { w: img.width, h: img.height, data: img.data };
+      const c = mat.color.getHex();
+      return { w: 1, h: 1, data: new Uint8Array([c >> 16, (c >> 8) & 255, c & 255, 255]) };
+    });
+    const W = pics.reduce((a, p) => a + p.w, 0);
+    const H = Math.max(...pics.map((p) => p.h));
+    const data = new Uint8Array(W * H * 4);
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const ink: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const inkIdx: number[] = [];
+    const v = new THREE.Vector3();
+    const n3 = new THREE.Matrix3();
+    let x0 = 0;
+    let side: THREE.Side = THREE.FrontSide;
+    list.forEach(({ mesh, m, ink: inked }, i) => {
+      const p = pics[i];
+      for (let y = 0; y < p.h; y++) data.set(p.data.subarray(y * p.w * 4, (y + 1) * p.w * 4), (y * W + x0) * 4);
+      const g = mesh.geometry;
+      const P = g.getAttribute('position');
+      const N = g.getAttribute('normal');
+      const U = g.getAttribute('uv');
+      const D = g.getAttribute('inkDir') ?? N;
+      n3.getNormalMatrix(m);
+      const base = pos.length / 3;
+      for (let k = 0; k < P.count; k++) {
+        v.fromBufferAttribute(P, k).applyMatrix4(m);
+        pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(N, k).applyMatrix3(n3).normalize();
+        nor.push(v.x, v.y, v.z);
+        const l = v.fromBufferAttribute(D, k).length();
+        v.applyMatrix3(n3).setLength(l || 1);
+        ink.push(v.x, v.y, v.z);
+        // (a hair inside the picture, so a seam never picks up its neighbour's dots)
+        uv.push((x0 + Math.max(0.02, Math.min(p.w - 0.02, U.getX(k) * p.w))) / W, Math.max(0.02, Math.min(p.h - 0.02, U.getY(k) * p.h)) / H);
+      }
+      const I = g.getIndex();
+      const count = I ? I.count : P.count;
+      for (let k = 0; k < count; k++) {
+        const q = base + (I ? I.getX(k) : k);
+        idx.push(q);
+        if (inked) inkIdx.push(q);
+      }
+      const mat = mesh.material as THREE.MeshToonMaterial;
+      if (mat.side === THREE.DoubleSide) side = THREE.DoubleSide;
+      x0 += p.w;
+    });
+    const map = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.minFilter = map.magFilter = THREE.NearestFilter;
+    map.generateMipmaps = false;
+    map.needsUpdate = true;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('inkDir', new THREE.Float32BufferAttribute(ink, 3));
+    g.setIndex(idx);
+    const first = list[0].mesh;
+    const mat = toonMat(0xffffff, { map, side, emissive: (first.material as THREE.MeshToonMaterial).emissive.getHex() });
+    const out = new THREE.Mesh(g, mat);
+    out.name = first.name === 'armor' ? 'armor' : 'fused';
+    out.castShadow = true;
+    if (inkIdx.length) {
+      const o = addOutline(out);
+      if (inkIdx.length < idx.length) {
+        // Same vertices, only the parts that carry an outline.
+        const gi = new THREE.BufferGeometry();
+        for (const k of ['position', 'normal', 'uv', 'inkDir']) gi.setAttribute(k, g.getAttribute(k));
+        gi.setIndex(inkIdx);
+        o.geometry = gi;
+      }
+    }
+    made.push(mat);
+    for (const { mesh } of list) {
+      gone.push(mesh.material as THREE.Material);
+      // Children that are kept move up to the group; the rest went into the bake.
+      for (const c of [...mesh.children]) if (c.name !== 'ink' && !list.some((q) => q.mesh === c)) mesh.parent!.attach(c);
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    root.add(out);
+  }
+  return { made, gone };
+}
+
+/** A part with small parts attached to it, as one mesh. */
+export function baked(mesh: THREE.Mesh, gone: Set<THREE.Material>, made: THREE.MeshToonMaterial[]): THREE.Mesh {
+  const g = new THREE.Group();
+  g.add(mesh);
+  const r = fuse(g, () => false);
+  for (const m of r.gone) gone.add(m);
+  made.push(...r.made);
+  const out = g.children[0] as THREE.Mesh;
+  g.remove(out);
+  return out;
+}

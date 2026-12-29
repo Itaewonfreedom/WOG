@@ -140,6 +140,8 @@ export interface Brain {
   posted: boolean;
   /** Ticks spent in reach waiting for an opening. */
   held: number;
+  /** Ticks spent ready while others were let in first. */
+  passed: number;
   drift: number;
   reach: number;
   /** Personal walking pace (×). */

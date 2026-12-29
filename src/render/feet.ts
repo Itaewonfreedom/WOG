@@ -514,14 +514,22 @@ export class FootPlanter {
       for (const i of FEET) {
         const f = this.feet[i];
         if (f.swinging) continue;
-        const err = Math.hypot(f.planted.x - _ideal[i].x, f.planted.z - _ideal[i].z);
         const yawErr = Math.abs(wrap(f.plantedYaw - idealYaw[i]));
         // Over-stretch: the planted foot is beyond what the leg can reach from the hip.
         const hipX = rootPos.x + ((i === 0 ? 0.1 : -0.1) * bulk * c) * scale;
         const hipZ = rootPos.z + (-(i === 0 ? 0.1 : -0.1) * bulk * s) * scale;
         const reach = Math.hypot(f.planted.x - hipX, f.planted.z - hipZ) / scale;
+        // How far the foot is from where a step could put it (a leg reaches only so far: wanting to
+        // stand beyond that is no reason to lift the foot and set it down where it was).
+        const idx = _ideal[i].x - hipX;
+        const idz = _ideal[i].z - hipZ;
+        const far = Math.hypot(idx, idz) / scale;
+        const lim = cyc > 0 || far < 0.46 ? 1 : 0.46 / far;
+        const err = Math.hypot(f.planted.x - hipX - idx * lim, f.planted.z - hipZ - idz * lim);
         // Over-stretched, or the body turned so far over the foot that the leg would twist.
         const urgent = reach > (cyc > 0 ? 0.555 : 0.6) || yawErr > 1.35;
+        // Already as good as there: lifting it would only stamp on the spot (deep lunges).
+        if (cyc <= 0 && err < 0.08 * scale && yawErr < 0.6) continue;
         // While walking the cadence decides; only over-stretch / a sharp turn steps here.
         if (cyc > 0 && !urgent && err < 0.62 * scale && yawErr < 0.95) continue;
         if (err > p.threshold * scale || yawErr > 0.95 || urgent) need[i] = err / scale + (urgent ? 10 : 0) + (i === p.lead ? 0.001 : 0);

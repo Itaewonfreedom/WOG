@@ -3,7 +3,7 @@ import type { ArchetypeId } from '../core/types';
 import { ANKLE, ankleOffset, yariGrip, type Pose } from './pose';
 import { Cape } from './cape';
 import { addOutline, boneGeo, box, pixelTex, toonMat } from './voxel';
-import { Drape, faceTex, type FaceSpec, FACE_H, FACE_W, foldTex, loft, paint, part, shade, turned, wrapTex, type Ring } from './sculpt';
+import { Drape, faceTex, type FaceSpec, FACE_H, FACE_W, foldTex, loft, paint, part, shade, turned, wrapTex, type Ring, baked, fuse } from './sculpt';
 
 export type CharKind = 'player' | ArchetypeId;
 export type WeaponKind = 'shortsword' | 'katana' | 'nodachi' | 'yari' | 'shortyari' | 'wakizashi' | 'knife' | 'none';
@@ -452,6 +452,7 @@ export class CharacterView {
       return m(0xffffff, { map: t, side });
     };
     const bulk = look.bulk;
+    const gone = new Set<THREE.Material>();
     this.grip = look.weapon === 'katana' ? -0.2 : look.weapon === 'nodachi' ? -0.25 : look.weapon === 'yari' ? 0.55 : null;
     const player = kind === 'player';
     const kimono = look.skirt === 'hakama';
@@ -624,6 +625,8 @@ export class CharacterView {
       thumb.rotation.set(0.5, 0, s * 0.5);
       h.add(thumb);
     }
+    this.handRMesh = baked(this.handRMesh, gone, this.mats);
+    this.handLMesh = baked(this.handLMesh, gone, this.mats);
     // Shoes: heel to toe along +z.
     const sole = boots ? 0x54382a : straw ? look.cloth2 : 0xe6dfd0;
     const footMat = straw ? m(look.cloth2) : boots ? m(sole) : mt(paint(8, 10, (x, y) => (y === 3 || y === 4 ? 0x8a6a40 : x === 0 || x === 7 ? 0xa8894e : sole)));
@@ -760,13 +763,13 @@ export class CharacterView {
       this.rangerBow = buildRangerBow();
       this.root.add(this.rangerBow.group);
       const q = part(loft([[-0.25, 0.04, 0.036], [-0.1, 0.05, 0.044], [0.24, 0.058, 0.05], [0.26, 0.05, 0.044]], { seg: 10 }), mt(paint(8, 12, (x, y) => (y === 1 || y === 9 ? 0xd8b878 : (x + y) % 7 === 0 ? 0x5a3a26 : 0x7a5232))));
-      this.quiver = q;
-      this.root.add(q);
       for (const [fx, fz, c] of [[-0.02, 0.012, 0xf4eedc], [0.018, 0.016, 0xc8402f], [0.004, -0.018, 0xf4eedc]] as const) {
         const fletch = box(0.026, 0.11, 0.026, m(c), false);
         fletch.position.set(fx, 0.3, fz);
         q.add(fletch);
       }
+      this.quiver = baked(q, gone, this.mats);
+      this.root.add(this.quiver);
     }
     if (kind === 'player' || kind === 'archer') {
       const geo = new THREE.BoxGeometry(0.02, 0.8, 0.02);
@@ -780,6 +783,29 @@ export class CharacterView {
     this.glintSprite = new THREE.Sprite(glintMat);
     this.glintSprite.scale.setScalar(0.01);
     this.root.add(this.glintSprite);
+
+    // Everything that is rigid within a group is drawn in one go.
+    const moving = new Set<THREE.Object3D>([this.torso.children[0], ...this.streamers.map((st) => st.links[0])]);
+    if (this.hatMesh) moving.add(this.hatMesh);
+    for (const g of [this.torso, this.head, this.weapon, this.offhand, this.rangerBow?.group]) {
+      if (!g) continue;
+      const r = fuse(g, (o) => moving.has(o) || o.name === 'face');
+      // (steel keeps its own glow when the body flashes)
+      if (g === this.torso || g === this.head) this.mats.push(...r.made.filter((q) => q.emissive.getHex() === 0));
+      for (const q of r.gone) gone.add(q);
+    }
+    const used = new Set<THREE.Material>();
+    this.root.traverse((o) => {
+      const q = (o as THREE.Mesh).material;
+      if (q && !Array.isArray(q)) used.add(q);
+    });
+    for (const q of gone) {
+      if (used.has(q)) continue;
+      (q as THREE.MeshToonMaterial).map?.dispose();
+      q.dispose();
+      const at = this.mats.indexOf(q as THREE.MeshToonMaterial);
+      if (at >= 0) this.mats.splice(at, 1);
+    }
 
     this.root.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).receiveShadow = false;

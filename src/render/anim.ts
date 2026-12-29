@@ -107,8 +107,8 @@ const RANGER: Record<string, Swing> = {
   },
   r_t3: {
     windup: { hand: [-0.34, 0.98, -0.08], blade: [0.04, 0.1, 1], edge: [0, 1, 0], torso: -0.85, lean: -0.05, lhand: [0.18, 1.25, 0.46], pelvisY: 0.83, step: 0.05 },
-    strike: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.28, lean: 0.34, step: 0.44, pelvisY: 0.78, lhand: [0.3, 1.05, -0.1] },
-    follow: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.28, lean: 0.34, step: 0.44, pelvisY: 0.78, lhand: [0.3, 1.05, -0.1] },
+    strike: { hand: [-0.05, 1.21, 0.74], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.42, lean: 0.34, step: 0.44, pelvisY: 0.78, lhand: [0.3, 1.05, -0.1] },
+    follow: { hand: [-0.04, 1.2, 0.67], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.28, lean: 0.34, step: 0.44, pelvisY: 0.78, lhand: [0.3, 1.05, -0.1] },
   },
   r_st: {
     windup: { hand: [0.05, 1.45, 0.2], blade: [-0.1, -0.35, 1], edge: [0, 1, 0], torso: 0.3, lhand: [0.3, 1.05, 0.05], step: 0.25 },
@@ -165,9 +165,9 @@ const KATANA: Record<string, Swing> = {
     follow: { hand: [0.45, 1.15, 0.15], blade: [0.9, 0, -0.3], edge: [0, 1, 0], torso: 0.9, lean: 0.1, step: 0.35, pelvisY: 0.82 },
   },
   crush: {
-    windup: { hand: [0, 1.95, -0.1], blade: [0, 0.3, -1], edge: [1, 0, 0], torso: 0, lean: -0.2, pelvisY: 0.95, step: 0.1 },
+    windup: { hand: [0.02, 1.86, -0.16], blade: [0, -0.62, -0.8], edge: [1, 0, 0], torso: 0, lean: -0.24, pelvisY: 0.94, step: 0.06 },
     strike: { hand: [0, 1.05, 0.58], blade: [0, -0.3, 1], edge: [1, 0, 0], lean: 0.35, step: 0.55, pelvisY: 0.76 },
-    follow: { hand: [0, 0.7, 0.5], blade: [0, -0.9, 0.3], edge: [1, 0, 0], lean: 0.5, step: 0.55, pelvisY: 0.7 },
+    follow: { hand: [0, 0.72, 0.52], blade: [0, -0.62, 0.78], edge: [1, 0, 0], lean: 0.5, step: 0.55, pelvisY: 0.7 },
   },
   feint: {
     windup: { hand: [-0.05, 1.55, 0.1], blade: [0, 0.8, -0.4], edge: [1, 0, 0], lean: 0.12, step: 0.2, pelvisY: 0.86 },
@@ -192,7 +192,7 @@ const SPEAR: Record<string, Swing> = {
     follow: { hand: [-0.12, 1.12, 0.34], blade: [0.02, 0.02, 1], edge: [0, 1, 0], torso: 0.1, lean: 0.26, step: 0.44, pelvisY: 0.81 },
   },
   sweep: {
-    windup: { hand: [-0.3, 1.0, 0.1], blade: [-1, -0.1, 0.45], edge: [0, 1, 0], torso: -1.0, pelvisY: 0.82, step: 0.2 },
+    windup: { hand: [-0.3, 1.14, 0.06], blade: [-1, 0.16, -0.12], edge: [0, 1, 0], torso: -1.1, pelvisY: 0.8, step: 0.16 },
     strike: { hand: [-0.1, 0.95, 0.35], blade: [0, -0.15, 1], edge: [0, 1, 0], torso: 0, lean: 0.25, pelvisY: 0.76, step: 0.35 },
     follow: { hand: [0.15, 0.95, 0.2], blade: [1, -0.1, 0.25], edge: [0, 1, 0], torso: 0.95, lean: 0.2, pelvisY: 0.76, step: 0.35 },
   },
@@ -980,7 +980,7 @@ export class Animator {
           out.lean += 0.35 * crouch;
           const py = out.pelvis.y + (0.4 - out.pelvis.y) * tuck;
           out.pelvis.y = py;
-          out.lean += (1.2 - out.lean) * tuck;
+          out.lean += (1.4 - out.lean) * tuck;
           out.torsoYaw *= 1 - tuck;
           out.headPitch += 0.7 * tuck;
           out.handR.lerp(_v1.set(-0.2, py + 0.2, 0.3), tuck);
@@ -991,12 +991,24 @@ export class Animator {
           const r = smooth((u - 0.04) / 0.68) * Math.PI * 2;
           if (Math.abs(lz) >= Math.abs(lx)) out.bodyPitch = r * Math.sign(lz || 1);
           else out.bodyRoll = -r * Math.sign(lx);
+          // Over the shoulders: the hips ride up while the tucked head and back are underneath.
+          const side = Math.abs(lz) < Math.abs(lx);
+          const head = side ? Math.cos(out.lean) * Math.cos(r) : Math.cos(out.lean + r * Math.sign(lz || 1));
+          const need = 0.2 - (out.pelvis.y + 0.66 * head);
+          if (need > 0) {
+            const up = need * tuck;
+            out.pelvis.y += up;
+            out.handR.y += up;
+            out.handL.y += up;
+            out.footR.y += up;
+            out.footL.y += up;
+          }
           return out;
         }
         // Quick step: sink and push off, body leads and the arms trail, then the knees catch it.
         const go = Math.sin(clamp01(u / 0.62) * Math.PI);
         const land = Math.sin(clamp01((u - 0.55) / 0.45) * Math.PI);
-        out.pelvis.y -= 0.05 * go + 0.09 * land;
+        out.pelvis.y += 0.045 * Math.sin(clamp01((u - 0.06) / 0.44) * Math.PI) - 0.075 * land;
         out.lean += lz * 0.36 * go - lz * 0.16 * land + 0.08 * land;
         out.roll += -lx * 0.34 * go + lx * 0.14 * land;
         out.headPitch -= lz * 0.16 * go;
@@ -1008,7 +1020,7 @@ export class Animator {
         out.handL.x -= lx * lag;
         out.handL.z -= lz * lag;
         // The trailing leg stretches out behind; the landing is wide and braced.
-        const reach = 0.3 * go + 0.1 * land;
+        const reach = 0.24 * go + 0.08 * land;
         out.footL.z += lz * reach * (lz > 0 ? 1 : 0.8);
         out.footR.z -= lz * reach;
         if (lx > 0) out.footL.x += lx * reach * 0.7;
@@ -1239,6 +1251,17 @@ export class Animator {
         // Held on the blade: small convulsions.
         out.handR.y += Math.sin(t * 1.7) * 0.01;
         out.headPitch += Math.sin(t * 1.3) * 0.03;
+        // The shock runs through him: knocked back over the blade, head thrown up, then he folds
+        // and sinks on it, both hands coming up to the steel.
+        const k = t - tl.contact;
+        const jolt = Math.sin(clamp01(k / 9) * Math.PI);
+        const sink = smooth((k - 5) / 14);
+        out.lean -= 0.42 * jolt;
+        out.headPitch -= 0.65 * jolt;
+        out.pelvis.z -= 0.05 * jolt;
+        out.pelvis.y -= 0.07 * sink;
+        out.handR.lerp(_v1.set(-0.12, 1.12, 0.27), sink);
+        out.handL.lerp(_v1.set(0.12, 1.14, 0.27), sink);
         return out;
       }
       const pulled = this.kp(K.pulledOff);
@@ -1283,7 +1306,7 @@ export class Animator {
     const fx = this.fallX;
     const fz = this.fallZ;
     const reel = clonePose(this.corpse, _k3);
-    reel.lean += 0.5 * fz;
+    reel.lean = Math.max(-0.34, Math.min(0.5, reel.lean + 0.5 * fz));
     reel.roll -= 0.4 * fx;
     reel.torsoYaw += 0.45 * (this.fallX >= 0 ? 1 : -1);
     reel.headPitch += -0.4;
@@ -1296,9 +1319,12 @@ export class Animator {
     reel.handL.lerp(HIT_FLAIL_L, 0.8);
     // The off hand loses the hilt, the point sinks.
     reel.grip = 0;
-    reel.bladeR.lerp(_v1.set(-0.35, -0.75, 0.4), 0.55).normalize();
+    reel.handL.set(0.42, 1.04, 0.12);
+    reel.handR.y -= 0.22;
+    reel.bladeR.lerp(_v1.set(-0.35, -0.75, 0.4), 0.85).normalize();
     if (tk < DEATH_REEL) {
-      lerpPose(this.corpse, reel, easeOut(tk / DEATH_REEL), out);
+      const v = easeOut(tk / DEATH_REEL);
+      lerpPoseParts(this.corpse, reel, v, v, easeOut(tk / 4), out);
       this.fixHands(out);
       return out;
     }
@@ -1324,11 +1350,26 @@ export class Animator {
     lerpPose(this.entry, this.kp(K.archerDraw), smooth(t / 12), out);
     _v1.copy(ARCHER_HAND_START).lerp(ARCHER_HAND_ANCHOR, released ? 1 : draw);
     out.handR.lerpVectors(this.entry.handR, _v1, smooth(t / 12));
-    if (released) out.handR.x -= 0.08;
-    if (released) out.handR.y += 0.02;
-    if (released) out.handR.z -= 0.08;
     out.bladeR.set(0, 1, 0);
     out.bowDraw = released ? 0 : draw;
+    if (released) {
+      // The string hand flies back past the ear, the bow arm kicks; he watches the arrow go, then
+      // lowers the bow and comes back to guard.
+      const k = t - (m.startup - 1);
+      const go = easeOut(k / 5);
+      const low = smooth((k - 13) / 16);
+      out.handR.lerp(_v1.set(-0.42, 1.5, -0.28), 0.25 + 0.75 * go);
+      out.handL.z += 0.05 * go * (1 - smooth((k - 4) / 8));
+      out.handL.y += 0.025 * Math.sin(clamp01(k / 9) * Math.PI);
+      out.torsoYaw += 0.14 * go;
+      out.headYaw -= 0.1 * go;
+      out.lean -= 0.05 * go;
+      if (low > 0) {
+        clonePose(out, _k1);
+        lerpPose(_k1, this.stance, low, out);
+        out.bowDraw = 0;
+      }
+    }
     return out;
   }
 
@@ -1728,10 +1769,11 @@ export class Animator {
    * The heading the body is drawn at. The rules may face someone about at once (a guard raised
    * against a blow from behind); a body needs a few ticks for that.
    */
-  drawYaw(target: number, dt: number): number {
+  drawYaw(target: number, dt: number, fast = false): number {
     if (Number.isNaN(this.drawnYaw)) this.drawnYaw = target;
     const d = wrapAngle(target - this.drawnYaw);
-    const max = 25 * dt;
+    // (a blow, a deflection, a finisher: the turn is part of the snap)
+    const max = (fast ? 60 : 25) * dt;
     this.drawnYaw = Math.abs(d) <= max ? target : wrapAngle(this.drawnYaw + Math.sign(d) * max);
     return this.drawnYaw;
   }

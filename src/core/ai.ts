@@ -27,6 +27,7 @@ export function makeBrain(w: World, f: Fighter): Brain {
     breakout: false,
     post: 0,
     held: 0,
+    passed: 0,
     posted: false,
     drift: 0,
     reach: 0,
@@ -123,8 +124,15 @@ function director(w: World, enemies: Fighter[]): void {
   if (holders.length >= max || !p.alive) return;
   const ready = melee
     .filter((e) => !e.brain!.token && e.brain!.cooldown <= 0 && e.is('free', 'guard'))
-    .sort((a, b) => a.distTo(p) - b.distTo(p));
-  for (const e of ready.slice(0, max - holders.length)) e.brain!.token = true;
+    // (the near ones first, but nobody is passed over for ever)
+    .sort((a, b) => a.distTo(p) - a.brain!.passed * 0.02 - (b.distTo(p) - b.brain!.passed * 0.02));
+  ready.forEach((e, i) => {
+    if (i < max - holders.length) {
+      e.brain!.token = true;
+      e.brain!.held = 0;
+      e.brain!.passed = 0;
+    } else e.brain!.passed++;
+  });
 }
 
 function think(w: World, e: Fighter): void {
@@ -156,7 +164,8 @@ function think(w: World, e: Fighter): void {
           // string continues
         } else {
           b.token = false;
-          b.cooldown = Math.round(w.rng.range(arch.ai.cooldown[0], arch.ai.cooldown[1]) * (1.4 - arch.ai.aggression));
+          // (on the gentler settings the general leaves more room after a string)
+          b.cooldown = Math.round(w.rng.range(arch.ai.cooldown[0], arch.ai.cooldown[1]) * (1.4 - arch.ai.aggression)) + (arch.isBoss && w.settings.forgiving ? 26 : 0);
         }
       } else if (m.feint && b.token && gap < 3 && !playerCinematic(w)) {
         // Feint → real attack.
@@ -267,7 +276,7 @@ function think(w: World, e: Fighter): void {
       }
       b.held = 0;
       // Someone running away is chased at a run.
-      const chase = gap > 3.2 && p.speed > 3 ? Math.max(1, Math.min(5, speed * 1.45) / speed) : 1;
+      const chase = gap > 3.2 && p.speed > 3 ? Math.max(1, Math.min(w.settings.forgiving ? 5 : 5.8, speed * 1.6) / speed) : 1;
       e.vel = scale(norm(sub(p.pos, e.pos)), speed * b.gaitPace * chase);
       keepApart(w, e);
       return;
@@ -387,7 +396,7 @@ function rangedThink(w: World, e: Fighter, gap: number, speed: number): void {
   }
   const shooters = w.fighters.filter((f) => f.team === 'enemy' && f.targetable && f.is('attack') && f.act.move?.projectile === 'arrow').length;
   if (b.rangedCooldown <= 0 && shooters < T.maxShooters && !playerCinematic(w) && contactClear(w, e, getMove('ac_shot'))) {
-    b.rangedCooldown = Math.round(w.rng.range(arch.ai.cooldown[0], arch.ai.cooldown[1]));
+    b.rangedCooldown = Math.round(w.rng.range(arch.ai.cooldown[0], arch.ai.cooldown[1]) + w.rng.range(0, 45));
     return startEnemyAttack(w, e, getMove('ac_shot'));
   }
   if (gap > arch.ai.preferredRange + 4) e.vel = scale(toP, speed * 0.6);

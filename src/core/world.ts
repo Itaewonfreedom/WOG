@@ -416,7 +416,7 @@ export class World {
         const dv = sub(f.vel, f.gait);
         const l = len(dv);
         // (changing direction pushes off as hard as starting; only letting go coasts to a halt)
-        const max = len(f.vel) > 0.35 * len(f.gait) ? T.accel : T.brake + T.brakeRun * len(f.gait);
+        const max = a.kind === 'guard' || len(f.vel) > 0.2 * len(f.gait) ? T.accel : T.brake + T.brakeRun * len(f.gait);
         f.gait = l <= max ? { ...f.vel } : add(f.gait, scale(dv, max / l));
         move = scale(f.gait, DT);
         break;

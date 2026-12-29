@@ -2447,6 +2447,65 @@ describe('실제 전투의 움직임', () => {
     }
   });
 
+  it('앞·옆으로 구르는 동안 머리가 땅속으로 들어가지 않는다', () => {
+    for (const move of [{ x: 0, z: 1 }, { x: 1, z: 0 }, { x: 0, z: -1 }]) {
+      const w = soloWorld();
+      if (move.z !== 1) w.ps.lockTarget = w.spawn('dummy', { x: 0, z: 6 }, Math.PI).id;
+      const sim = new Sim(w, 60);
+      sim.move = move;
+      sim.run(4);
+      sim.tap('dodge');
+      sim.run(3);
+      sim.tap('dodge'); // a second press turns the step into a roll
+      let low = 9;
+      let rolled = false;
+      const at = new THREE.Vector3();
+      sim.run(40, (f, v) => {
+        if (!f.isPlayer) return;
+        rolled ||= f.is('dodge') && f.act.value === 1;
+        low = Math.min(low, v.char.root.getObjectByName('face')!.getWorldPosition(at).y);
+      });
+      expect(rolled, JSON.stringify(move)).toBe(true);
+      expect(low, JSON.stringify(move)).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('깊이 내디딘 공격 뒤에 발을 제자리에서 구르지 않는다', () => {
+    for (const [kind, id] of [['ronin', 'ro_lunge'], ['armored', 'ar_crush'], ['shield', 'sh_charge'], ['boss', 'bo_red']] as const) {
+      const w = soloWorld();
+      w.settings.invincible = true;
+      const e = w.spawn(kind, { x: 0, z: 2.6 }, Math.PI);
+      e.brain!.aware = false;
+      const sim = new Sim(w, 60);
+      sim.run(5);
+      startEnemyAttack(w, e, getMove(id));
+      let stamps = 0;
+      const from = [new THREE.Vector3(), new THREE.Vector3()];
+      const down = [true, true];
+      sim.run(getMove(id).startup + getMove(id).recovery + 10, (f, v) => {
+        if (f !== e) return;
+        for (const k of [0, 1] as const) {
+          const now = v.anim.planter.isPlanted(k);
+          const at = v.anim.planter.worldFoot(k);
+          if (down[k] && !now) from[k].copy(at);
+          if (!down[k] && now && Math.hypot(at.x - from[k].x, at.z - from[k].z) < 0.03) stamps++;
+          down[k] = now;
+        }
+      });
+      expect(stamps, id).toBeLessThan(2);
+    }
+  });
+
+  it('한 인물을 그리는 횟수가 적다 (함께 움직이는 부품은 한 덩어리)', () => {
+    for (const k of ['player', 'ronin', 'spear', 'shield', 'armored', 'duelist', 'archer', 'boss'] as const) {
+      const ch = new CharacterView(k, new THREE.Texture());
+      let n = 0;
+      ch.root.traverse((o) => (n += (o as THREE.Mesh).isMesh ? 1 : 0));
+      expect(n, k).toBeLessThan(78);
+      ch.dispose();
+    }
+  });
+
   it('방패에 막힌 첫 칼에서 다음 칼로 이어질 때 칼 든 손이 튀지 않는다', () => {
     const w = soloWorld();
     const p = w.player;
