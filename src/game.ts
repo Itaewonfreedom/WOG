@@ -294,7 +294,7 @@ export class Game {
     // 도트 3D: fine dots on "high", chunkier (and cheaper) on "low".
     // Portrait screens get more rows, so a fighter is drawn with as many dots as on a wide one.
     const tall = Math.max(1, Math.min(1.7, (h / w) * 0.8));
-    this.pixel.resize(w, h, (this.envQuality === 'high' ? 270 : 216) * tall);
+    this.pixel.resize(w, h, (this.envQuality === 'high' ? 360 : 240) * tall);
     this.cam.camera.aspect = this.pixel.width / this.pixel.height;
     this.cam.camera.updateProjectionMatrix();
     this.embers.setViewportHeight(this.pixel.height);

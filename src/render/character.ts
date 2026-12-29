@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { ArchetypeId } from '../core/types';
 import { ANKLE, ankleOffset, type Pose } from './pose';
 import { Cape } from './cape';
-import { addOutline, boneGeo, box, flareGeo, pixelTex, toonMat } from './voxel';
+import { addOutline, boneGeo, box, pixelTex, toonMat } from './voxel';
+import { Drape, faceTex, FACE_H, FACE_W, foldTex, lameTex, loft, paint, part, shade, turned, wrapTex, type Ring } from './sculpt';
 
 export type CharKind = 'player' | ArchetypeId;
 export type WeaponKind = 'shortsword' | 'katana' | 'nodachi' | 'yari' | 'shortyari' | 'wakizashi' | 'knife' | 'none';
@@ -24,7 +25,7 @@ interface Look {
 }
 
 const LOOKS: Record<CharKind, Look> = {
-  player: { skin: 0xe2b088, cloth: 0x3f8a5c, cloth2: 0x7a5a3c, trim: 0xc8402f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x2f6a48, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
+  player: { skin: 0xe2b088, cloth: 0x3f8a5c, cloth2: 0x7a5a3c, trim: 0xc8402f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x3a8a5e, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
   ronin: { skin: 0xd9a47e, cloth: 0x4a78c4, cloth2: 0x9a948c, trim: 0xf2e8cc, metal: 0xe6ecf2, hat: 'jingasa', skirt: 'hakama', cape: null, armor: false, weapon: 'katana', offhand: 'none', bulk: 1 },
   shield: { skin: 0xd9a47e, cloth: 0xb07c4a, cloth2: 0x74685c, trim: 0xb23a2e, metal: 0xd8dee5, hat: 'jingasaDark', skirt: 'armor', cape: null, armor: true, weapon: 'shortyari', offhand: 'tate', bulk: 1.08 },
   spear: { skin: 0xd9a47e, cloth: 0x36a0a8, cloth2: 0x7c7266, trim: 0xe0cf9c, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
@@ -37,6 +38,7 @@ const LOOKS: Record<CharKind, Look> = {
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -44,16 +46,20 @@ const _m = new THREE.Matrix4();
 /** Bone: a box stretched between two joints. */
 class Limb {
   readonly mesh: THREE.Mesh;
-  constructor(w: number, mat: THREE.Material, d = w) {
-    this.mesh = new THREE.Mesh(boneGeo(w, d), mat);
+  constructor(shape: number | THREE.BufferGeometry, mat: THREE.Material) {
+    this.mesh = new THREE.Mesh(typeof shape === 'number' ? boneGeo(shape) : shape, mat);
     this.mesh.castShadow = true;
     addOutline(this.mesh);
   }
-  place(a: THREE.Vector3, b: THREE.Vector3): void {
+  /** Stretch from `a` to `b`; `fwd` keeps the front of a sculpted limb (shin, calf) facing that way. */
+  place(a: THREE.Vector3, b: THREE.Vector3, fwd?: THREE.Vector3): void {
     _a.subVectors(b, a);
     const l = _a.length();
     this.mesh.position.copy(a);
-    if (l > 1e-5) this.mesh.quaternion.setFromUnitVectors(Y, _a.multiplyScalar(1 / l));
+    if (l > 1e-5) {
+      if (fwd) orient(this.mesh, _b.copy(_a), fwd);
+      else this.mesh.quaternion.setFromUnitVectors(Y, _a.multiplyScalar(1 / l));
+    }
     this.mesh.scale.set(1, Math.max(l, 1e-3), 1);
   }
 }
@@ -63,7 +69,6 @@ const steelMat = (c: number) => toonMat(c, { emissive: STEEL_GLOW });
 
 const BLOB_GEO = new THREE.CircleGeometry(1, 14);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x1a2030, transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const Z = new THREE.Vector3(0, 0, 1);
 const ARM = 0.58;
 /** Fastest an elbow / knee bend plane may turn (rad/s). */
 const BEND_MAX_RATE = 40;
@@ -85,11 +90,13 @@ const S = {
   bodyQ: new THREE.Quaternion(),
   headQ: new THREE.Quaternion(),
   q: new THREE.Quaternion(),
+  q2: new THREE.Quaternion(),
   e: new THREE.Euler(),
   m: new THREE.Matrix4(),
   pivot: V(), chestTop: V(), shR: V(), shL: V(), headPos: V(), hipR: V(), hipL: V(),
   handR: V(), handL: V(), elbowR: V(), elbowL: V(), poleR: V(), poleL: V(),
   ankR: V(), ankL: V(), footR: V(), footL: V(), kneeR: V(), kneeL: V(), poleKR: V(), poleKL: V(),
+  fwdR: V(), fwdL: V(),
   pel: V(), bladeR: V(), edgeR: V(), bladeL: V(), edgeL: V(), tmp: V(), tmp2: V(),
 };
 
@@ -179,47 +186,56 @@ function buildWeapon(kind: WeaponKind, look: Look): WeaponBuild {
     g.add(mesh);
     return mesh;
   };
+  // Drawn a little bolder than life: the blade is what the eye has to follow.
+  const blade = (r: Ring[]) => g.add(part(loft(r.map(([y, a, b, x, z]): Ring => [y, a * 1.35, b * 1.3, x, z]), { seg: 8, n: 1.25 }), steel));
+  const grip = (r: Ring[], mat: THREE.Material = wrap) => g.add(part(loft(r, { seg: 8 }), mat));
   switch (kind) {
     case 'shortsword': {
       // Straight double-edged ranger short sword.
-      add(0.075, 0.54, 0.028, steel, 0.35);
-      add(0.04, 0.07, 0.028, steel, 0.655);
-      add(0.2, 0.04, 0.06, brass, 0.07);
-      add(0.04, 0.13, 0.04, wrap, -0.01);
-      add(0.06, 0.05, 0.06, brass, -0.095);
+      // (diamond section: x = thickness, z = edge to edge)
+      blade([[0.08, 0.011, 0.036], [0.2, 0.011, 0.031], [0.48, 0.01, 0.035], [0.6, 0.008, 0.027], [0.7, 0.002, 0.004]]);
+      add(0.045, 0.034, 0.2, brass, 0.07);
+      add(0.04, 0.05, 0.026, brass, 0.076, 0, 0.1);
+      add(0.04, 0.05, 0.026, brass, 0.076, 0, -0.1);
+      grip([[-0.075, 0.017, 0.019], [-0.02, 0.021, 0.023], [0.055, 0.017, 0.019]]);
+      grip([[-0.12, 0.012, 0.012], [-0.1, 0.028, 0.028], [-0.075, 0.014, 0.014]], brass);
       return { group: g, tip: 0.7, base: 0.1 };
     }
     case 'katana':
     case 'nodachi':
     case 'wakizashi': {
       const L = kind === 'nodachi' ? 1.1 : kind === 'katana' ? 0.78 : 0.5;
-      const grip = kind === 'wakizashi' ? 0.14 : 0.27;
-      const wBlade = kind === 'nodachi' ? 0.062 : 0.05;
-      // Slight curve (sori): three stepped segments.
-      const segs = 3;
-      for (let i = 0; i < segs; i++) {
-        const y0 = 0.05 + (L / segs) * i;
-        const m = add(wBlade, L / segs + 0.01, 0.026, steel, y0 + L / segs / 2);
-        m.position.z = -Math.pow((i + 0.5) / segs, 2) * 0.04 * L;
-        m.rotation.x = 0.03 * (i + 1) * L;
+      const g0 = kind === 'wakizashi' ? 0.16 : kind === 'nodachi' ? 0.36 : 0.29;
+      const wd = kind === 'nodachi' ? 0.027 : 0.022;
+      // Curved single edge (sori): the spine bows back, the edge (+z) leads.
+      const rings: Ring[] = [];
+      for (let i = 0; i <= 6; i++) {
+        const u = i / 6;
+        rings.push([0.05 + L * u, 0.0085 * (1 - 0.35 * u), i === 6 ? 0.003 : wd * (1 - 0.22 * u), 0, -0.075 * L * u * u + (i === 6 ? -0.012 : 0)]);
       }
-      add(0.11, 0.022, 0.11, brass, 0.035);
-      add(0.04, grip, 0.04, wrap, 0.02 - grip / 2);
+      blade(rings);
+      grip([[0.024, 0.046, 0.05], [0.038, 0.046, 0.05]], brass);
+      grip([[0.04, 0.013, 0.024], [0.075, 0.011, 0.023]], brass);
+      const cord = toonMat(0xffffff, { map: paint(6, 12, (x, y) => ((x + y) % 3 === 0 ? 0xd8cdb8 : 0x2c2622)) });
+      grip([[0.025 - g0, 0.017, 0.021], [0.02, 0.018, 0.022]], cord);
+      grip([[0.005 - g0, 0.012, 0.016], [0.028 - g0, 0.019, 0.023]], brass);
       return { group: g, tip: 0.05 + L, base: 0.1 };
     }
     case 'yari':
     case 'shortyari': {
       const back = kind === 'yari' ? 1.0 : 0.45;
       const front = kind === 'yari' ? 1.6 : 0.9;
-      add(0.04, back + front, 0.04, wood, (front - back) / 2);
-      add(0.075, 0.2, 0.028, steel, front + 0.1);
-      add(0.04, 0.07, 0.028, steel, front + 0.225);
-      add(0.07, 0.05, 0.07, brass, front - 0.01);
+      grip([[-back, 0.017, 0.017], [front, 0.016, 0.016]], wood);
+      grip([[-back - 0.03, 0.012, 0.012], [-back + 0.05, 0.022, 0.022]], brass);
+      // Long leaf blade, red tassel under the socket.
+      blade([[front, 0.012, 0.02], [front + 0.05, 0.014, 0.036], [front + 0.17, 0.011, 0.027], [front + 0.26, 0.002, 0.004]]);
+      grip([[front - 0.13, 0.021, 0.021], [front + 0.01, 0.025, 0.025]], brass);
+      grip([[front - 0.24, 0.04, 0.04], [front - 0.17, 0.036, 0.036], [front - 0.12, 0.018, 0.018]], toonMat(0xc8402f));
       return { group: g, tip: front + 0.26, base: front - 0.1 };
     }
     case 'knife':
-      add(0.045, 0.22, 0.022, steel, 0.14);
-      add(0.035, 0.1, 0.035, wrap, -0.02);
+      blade([[0.03, 0.009, 0.02], [0.18, 0.008, 0.018], [0.26, 0.002, 0.004]]);
+      grip([[-0.07, 0.016, 0.018], [0.03, 0.016, 0.018]]);
       return { group: g, tip: 0.26, base: 0.05 };
     default:
       return { group: g, tip: 0.1, base: 0 };
@@ -236,18 +252,18 @@ function buildOffhand(kind: OffhandKind, look: Look): { group: THREE.Group; tip:
   switch (kind) {
     case 'buckler': {
       // Very small round buckler strapped to the forearm. +Y = face normal.
-      const wood = toonMat(0x9a6a3c);
       const steel = steelMat(0xcfd6de);
       const disc = (r: number, h: number, m: THREE.Material) => {
-        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8), m);
-        mesh.rotation.y = Math.PI / 8;
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 18), m);
         mesh.castShadow = true;
         addOutline(mesh);
         return mesh;
       };
-      put(disc(0.2, 0.03, steel), 0, -0.006, 0);
-      put(disc(0.165, 0.04, wood), 0, 0.004, 0);
-      put(box(0.1, 0.05, 0.1, steel), 0, 0.03, 0);
+      put(disc(0.196, 0.022, steel), 0, -0.008, 0);
+      const planks = toonMat(0xffffff, { map: paint(20, 6, (x, y) => (y === 5 ? 0x5a3a24 : x % 5 === 0 ? shade(0x9a6a3c, 0.72) : 0x9a6a3c)) });
+      put(part(loft([[0, 0.172, 0.172], [0.014, 0.165, 0.165], [0.034, 0.075, 0.075]], { seg: 14 }), planks), 0, 0, 0);
+      put(part(loft([[0.02, 0.066, 0.066], [0.045, 0.052, 0.052], [0.062, 0.022, 0.022]], { seg: 10 }), steel), 0, 0, 0);
+      for (let i = 0; i < 6; i++) put(box(0.02, 0.012, 0.02, steel, false), Math.sin((i * Math.PI) / 3) * 0.135, 0.024, Math.cos((i * Math.PI) / 3) * 0.135);
       return { group: g, tip: 0, base: 0 };
     }
     case 'tate': {
@@ -258,7 +274,9 @@ function buildOffhand(kind: OffhandKind, look: Look): { group: THREE.Group; tip:
       );
       const wood = toonMat(0xb23a2e);
       const face = toonMat(0xffffff, { map: front });
-      put(box(0.64, 1.14, 0.06, [wood, wood, wood, wood, face, wood]), 0, 0.1, 0.02);
+      put(box(0.6, 1.1, 0.045, [wood, wood, wood, wood, face, wood]), 0, 0.1, 0.02);
+      const iron = steelMat(0x6a6e78);
+      for (const y of [-0.42, 0.62]) put(box(0.62, 0.05, 0.06, iron), 0, y, 0.02);
       return { group: g, tip: 0.6, base: -0.4 };
     }
     case 'wakizashi': {
@@ -290,7 +308,7 @@ function buildOffhand(kind: OffhandKind, look: Look): { group: THREE.Group; tip:
 function bowLimbs(pts: THREE.Vector3[], mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   for (let i = 0; i + 1 < pts.length; i++) {
-    const seg = new Limb(0.034, mat);
+    const seg = new Limb(0.028, mat);
     seg.place(pts[i], pts[i + 1]);
     g.add(seg.mesh);
   }
@@ -319,61 +337,6 @@ function buildRangerBow(): { group: THREE.Group; string: THREE.Line; tips: [THRE
   return { group: g, string, tips: [new THREE.Vector3(0, 0.6, -0.07), new THREE.Vector3(0, -0.6, -0.07)] };
 }
 
-/** Darken a colour (pixel-art shadow tone). */
-function shade(hex: number, k: number): number {
-  const r = Math.round(((hex >> 16) & 255) * k);
-  const g = Math.round(((hex >> 8) & 255) * k);
-  const b = Math.round((hex & 255) * k);
-  return (r << 16) | (g << 8) | b;
-}
-
-/**
- * 8×8 pixel faces. s skin · k skin in shadow · m mouth · d eye · h hair · w white · c cloth ·
- * C cloth in shadow · t trim · r red · e glowing eye · n / N mask (menpō).
- */
-const HEADS: Record<Look['hat'], { front: string[]; side: string[]; top: string }> = {
-  hood: {
-    front: ['cccccccc', 'CCCCCCCC', 'kkkkkkkk', 'kdkssdkk', 'ssssssss', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr'],
-    side: ['cccccccc', 'cccccccc', 'cccccccc', 'cccccccc', 'cccccccc', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr'],
-    top: 'c',
-  },
-  jingasa: {
-    front: ['hhhhhhhh', 'kkkkkkkk', 'kkkkkkkk', 'sdsssdss', 'ssssssss', 'ssssssss', 'ssmmmmss', 'ssssssss'],
-    side: ['hhhhhhhh', 'hhhhhhhh', 'hhhhhsss', 'hhhhssss', 'hhhsssss', 'ssssssss', 'ssssssss', 'ssssssss'],
-    top: 'h',
-  },
-  jingasaDark: {
-    front: ['hhhhhhhh', 'kkkkkkkk', 'kkkkkkkk', 'sdsssdss', 'ssssssss', 'ssssssss', 'sssmmsss', 'ssssssss'],
-    side: ['hhhhhhhh', 'hhhhhhhh', 'hhhhhsss', 'hhhhssss', 'hhhsssss', 'ssssssss', 'ssssssss', 'ssssssss'],
-    top: 'h',
-  },
-  kabuto: {
-    front: ['tttttttt', 'kkkkkkkk', 'kekkkkek', 'kkkkkkkk', 'nnnnnnnn', 'nNnNnNnN', 'nnnnnnnn', 'nnnnnnnn'],
-    side: ['tttttttt', 'kkkkkkkk', 'kkkkkkkk', 'kkkkkkkk', 'nnnnnnnn', 'nnnnnnnn', 'nnnnnnnn', 'nnnnnnnn'],
-    top: 't',
-  },
-  kabutoBoss: {
-    front: ['nnnnnnnn', 'kkkkkkkk', 'keekkeek', 'kkkkkkkk', 'nnnnnnnn', 'nwnwnwnw', 'nnnnnnnn', 'nnnnnnnn'],
-    side: ['nnnnnnnn', 'kkkkkkkk', 'kkkkkkkk', 'kkkkkkkk', 'nnnnnnnn', 'nnnnnnnn', 'nnnnnnnn', 'nnnnnnnn'],
-    top: 'n',
-  },
-  mask: {
-    front: ['cccccccc', 'cccccccc', 'rrrrrrrr', 'rwrrrrwr', 'rrrrrrrr', 'cccccccc', 'CCCCCCCC', 'cccccccc'],
-    side: ['cccccccc', 'cccccccc', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr', 'cccccccc', 'cccccccc', 'cccccccc'],
-    top: 'c',
-  },
-  band: {
-    front: ['hhhhhhhh', 'wwwwwwww', 'ssssssss', 'sdsssdss', 'ssssssss', 'ssssssss', 'sssmmsss', 'ssssssss'],
-    side: ['hhhhhhhh', 'wwwwwwww', 'hhhhhsss', 'hhhhssss', 'hhhsssss', 'ssssssss', 'ssssssss', 'ssssssss'],
-    top: 'h',
-  },
-  straw: {
-    front: ['ssssssss', 'ssssssss', 'sdsssdss', 'ssssssss', 'ssssssss', 'sdddddds', 'ssssssss', 'ssssssss'],
-    side: ['ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss'],
-    top: 's',
-  },
-};
-
 // ── Character view ──────────────────────────────────────────────────────────
 export class CharacterView {
   readonly root = new THREE.Group();
@@ -381,8 +344,11 @@ export class CharacterView {
   readonly look: Look;
   private readonly mats: THREE.MeshToonMaterial[] = [];
   private readonly textures: THREE.Texture[] = [];
-  private readonly torso: THREE.Mesh;
+  private readonly torso: THREE.Group;
   private readonly pelvisMesh: THREE.Mesh;
+  /** Everything worn over the hips, pushed out by the legs. */
+  private readonly drape: Drape | null = null;
+  private readonly legJoints = [[S.hipL, S.kneeL, S.ankL], [S.hipR, S.kneeR, S.ankR]];
   private readonly head: THREE.Group;
   private readonly neck: Limb;
   private readonly uArmR: Limb;
@@ -440,123 +406,214 @@ export class CharacterView {
       this.mats.push(mm);
       return mm;
     };
-    const tex = (rows: string[], pal: Record<string, number>) => {
-      const t = pixelTex(rows, pal);
+    const mt = (t: THREE.DataTexture, side: THREE.Side = THREE.FrontSide) => {
       this.textures.push(t);
-      return t;
+      return m(0xffffff, { map: t, side });
     };
-    const skin = m(look.skin);
-    const cloth = m(look.cloth);
-    const cloth2 = m(look.cloth2);
-    const trim = m(look.trim);
     const bulk = look.bulk;
     this.grip = look.weapon === 'katana' ? -0.2 : look.weapon === 'nodachi' ? -0.25 : look.weapon === 'yari' ? 0.55 : null;
-    const belt = shade(look.cloth2, 0.55);
-    const P: Record<string, number> = { c: look.cloth, C: shade(look.cloth, 0.78), l: look.cloth2, t: look.trim, s: look.skin, b: belt, y: 0xf0c050, a: look.cloth, A: shade(look.cloth, 0.7) };
-    // Armour: rows of plates with coloured lacing (odoshi).
-    const laced = look.armor ? m(0xffffff, { map: tex(['aaaa', 'AAAA', 'tttt', 'aaaa', 'AAAA', 'tttt'], P) }) : cloth;
+    const player = kind === 'player';
+    const kimono = look.skirt === 'hakama';
+    const shinobi = kind === 'duelist';
+    const straw = kind === 'dummy';
+    const skin = m(look.skin);
+    const belt = shade(look.cloth2, 0.5);
+    const plate = shade(look.cloth, 0.62);
+    /** Rings widened by the build. */
+    const B = (rings: Ring[], k = bulk, grow = 0): Ring[] => rings.map((r) => [r[0], (r[1] + grow) * k, (r[2] + grow) * k, r[3] ?? 0, (r[4] ?? 0) * k]);
 
-    // Torso: a box with the robe drawn on it (collar, strap, belt).
-    const frontRows =
-      kind === 'player'
-        ? ['cccccccc', 'lccccccc', 'clcccccc', 'cclccccc', 'ccclcccc', 'cccclccc', 'bbbbbybb', 'bbbbbybb', 'cccccccc', 'CCCCCCCC']
-        : kind === 'dummy'
-          ? ['cccccccc', 'cCcccCcc', 'cccccccc', 'ccCcccCc', 'cccccccc', 'cCcccCcc', 'bbbbbbbb', 'cccccccc', 'ccCcccCc', 'cccccccc']
-          : look.armor
-            ? ['llllllll', 'llllllll', 'llllllll', 'llllllll', 'llllllll', 'llllllll', 'bbbbbbbb', 'bbbbbbbb', 'llllllll', 'llllllll']
-            : ['ctsssstc', 'cctsstcc', 'ccctcccc', 'ccctcccc', 'cccctccc', 'cccccccc', 'bbbbbbbb', 'bbbbbbbb', 'cccccccc', 'CCCCCCCC'];
-    const sideRows = frontRows.map((r, i) => (i === 6 || i === 7 ? 'bbbbbbbb' : r[0].repeat(8)));
-    const torsoFront = m(0xffffff, { map: tex(frontRows, P) });
-    const torsoSide = m(0xffffff, { map: tex(sideRows, P) });
-    const torsoCap = look.armor ? cloth2 : cloth;
-    this.torso = box(0.34 * bulk, 0.5, 0.22 * bulk, [torsoSide, torsoSide, torsoCap, torsoCap, torsoFront, torsoSide]);
+    // ── Torso: ribcage tapering to the waist, sloping shoulders, neck base ──
+    const TORSO: Ring[] = [
+      [-0.29, 0.138, 0.102],
+      [-0.2, 0.128, 0.094],
+      [-0.1, 0.134, 0.1, 0, 0.004],
+      [0.02, 0.158, 0.116, 0, 0.008],
+      [0.12, 0.17, 0.118, 0, 0.004],
+      [0.185, 0.155, 0.1, 0, -0.004],
+      [0.225, 0.11, 0.08, 0, -0.008],
+      [0.26, 0.062, 0.062, 0, -0.004],
+    ];
+    this.torso = new THREE.Group();
     this.root.add(this.torso);
-    this.pelvisMesh = box(0.3 * bulk, 0.16, 0.2 * bulk, cloth2);
+    const onTorso = (mesh: THREE.Mesh) => {
+      this.torso.add(mesh);
+      return mesh;
+    };
+    onTorso(part(loft(B(TORSO), { seg: 16, n: 2.5 }), mt(this.torsoTex(player, kimono, shinobi, straw))));
+    // Belt / obi.
+    const obi = kimono || shinobi;
+    onTorso(
+      part(
+        loft(B(obi ? [[-0.25, 0.146, 0.11], [-0.18, 0.143, 0.108], [-0.12, 0.142, 0.108]] : [[-0.225, 0.143, 0.108], [-0.17, 0.14, 0.106]]), { seg: 16, n: 2.5, openTop: true, openBottom: true }),
+        obi ? mt(foldTex(shinobi ? look.trim : belt, { w: 8, h: 4, every: 8, hem: shade(shinobi ? look.trim : belt, 0.75) }), THREE.DoubleSide) : m(player ? 0x5a3a26 : belt, { side: THREE.DoubleSide }),
+      ),
+    );
+    if (player) {
+      const buckle = box(0.05, 0.05, 0.02, m(0xf0c050));
+      buckle.position.set(0, -0.198, 0.112);
+      onTorso(buckle);
+      // Belt pouch on the right hip.
+      const pouch = box(0.05, 0.075, 0.07, m(0x6b4629));
+      pouch.position.set(-0.146, -0.235, 0.03);
+      onTorso(pouch);
+      // Cowl of the hood lying on the shoulders, scarf at the throat.
+      onTorso(part(loft([[0.1, 0.2, 0.15, 0, -0.012], [0.165, 0.182, 0.13, 0, -0.012], [0.22, 0.135, 0.108, 0, -0.012], [0.275, 0.088, 0.088, 0, -0.01]], { seg: 14, n: 2.3, openBottom: true }), mt(foldTex(look.cape!, { w: 20, h: 6, every: 5, hem: shade(look.cape!, 0.7) }), THREE.DoubleSide)));
+    }
+    if (shinobi || player) onTorso(part(loft([[0.215, 0.098, 0.092, 0, 0.004], [0.255, 0.1, 0.098, 0, 0.006], [0.29, 0.082, 0.082, 0, 0.004]], { seg: 12 }), mt(foldTex(look.trim, { w: 12, h: 4, every: 4 }))));
+    if (kimono) {
+      // The collar stands off the neck.
+      onTorso(part(loft([[0.17, 0.115, 0.09, 0, -0.012], [0.235, 0.086, 0.078, 0, -0.018], [0.275, 0.07, 0.07, 0, -0.022]], { seg: 12, openTop: true, openBottom: true, gap: [0.75, 0.55, 0.7] }), m(look.trim, { side: THREE.DoubleSide })));
+    }
+    this.pelvisMesh = part(loft(B([[-0.1, 0.1, 0.085], [-0.05, 0.128, 0.1], [0.04, 0.128, 0.098], [0.08, 0.12, 0.09]]), { seg: 12 }), m(look.skirt === 'none' ? look.cloth2 : player ? shade(look.cloth, 0.8) : look.cloth2), look.skirt === 'none');
     this.root.add(this.pelvisMesh);
 
-    this.neck = new Limb(0.09, skin);
+    this.neck = new Limb(loft([[0, 0.056, 0.056], [0.5, 0.049, 0.051], [1, 0.052, 0.056]], { seg: 10 }), skin);
     this.root.add(this.neck.mesh);
-    this.head = this.buildHead(look, m, tex);
+    this.head = this.buildHead(look, m, mt);
     this.root.add(this.head);
 
-    const armTopMat = look.armor ? laced : cloth;
-    const foreMat = kind === 'player' ? cloth2 : look.armor ? cloth2 : cloth;
-    this.uArmR = new Limb(0.115 * bulk, armTopMat);
-    this.lArmR = new Limb(0.1 * bulk, foreMat);
-    this.uArmL = new Limb(0.115 * bulk, armTopMat);
-    this.lArmL = new Limb(0.1 * bulk, foreMat);
-    const legMat = kind === 'player' ? m(0xa88a62) : cloth2;
-    const bootMat = kind === 'player' || look.armor ? m(0x6e4c36) : legMat;
-    this.thighR = new Limb(0.145 * bulk, legMat);
-    this.shinR = new Limb(0.125 * bulk, bootMat);
-    this.thighL = new Limb(0.145 * bulk, legMat);
-    this.shinL = new Limb(0.125 * bulk, bootMat);
+    // ── Arms ──
+    const lame = look.armor ? mt(lameTex(plate, look.trim, 12, 12, 4)) : null;
+    const sleeve = look.armor ? m(look.cloth2) : mt(foldTex(player ? shade(look.cloth, 0.92) : look.cloth, { w: 12, h: 8, every: 4 }));
+    const upper = () => loft(B([[-0.17, 0.018, 0.02], [-0.1, 0.05, 0.054], [0.06, 0.068, 0.07], [0.35, 0.062, 0.064], [0.75, 0.05, 0.051], [1.03, 0.047, 0.047]]), { seg: 10 });
+    this.uArmR = new Limb(upper(), sleeve);
+    this.uArmL = new Limb(upper(), sleeve);
+    let fore: THREE.BufferGeometry[];
+    let foreMat: THREE.Material;
+    if (kimono) {
+      // Wide sleeve, open at the wrist.
+      const g = () => loft(B([[-0.04, 0.045, 0.045], [0.2, 0.062, 0.062], [0.62, 0.088, 0.084], [0.8, 0.098, 0.09]]), { seg: 12, openTop: true });
+      fore = [g(), g()];
+      foreMat = mt(foldTex(look.cloth, { w: 14, h: 8, every: 5, trim: undefined, hem: shade(look.cloth, 0.7), hemRows: 0 }), THREE.DoubleSide);
+    } else {
+      const guard = look.armor || player;
+      const g = () => loft(B(guard ? [[-0.03, 0.046, 0.046], [0.1, 0.05, 0.05], [0.2, 0.06, 0.06], [0.5, 0.056, 0.056], [0.88, 0.043, 0.043], [0.95, 0.034, 0.034]] : [[-0.03, 0.046, 0.046], [0.25, 0.054, 0.053], [0.7, 0.042, 0.042], [1, 0.034, 0.036]]), { seg: 10 });
+      fore = [g(), g()];
+      foreMat = player ? mt(paint(12, 10, (x, y) => (y >= 8 ? shade(look.cloth, 0.8) : y === 7 || y === 0 ? 0x4a2f1e : x % 6 === 2 && y % 2 === 0 ? 0xd8b878 : 0x855a38))) : look.armor ? mt(paint(12, 9, (x, y) => (y % 3 === 0 ? shade(plate, 0.6) : x % 4 === 1 ? shade(look.trim, 0.9) : shade(plate, 1.2)))) : mt(wrapTex(straw ? look.cloth : shade(look.cloth, 0.85)));
+    }
+    this.lArmR = new Limb(fore[0], foreMat);
+    this.lArmL = new Limb(fore[1], foreMat);
+
+    // ── Legs ──
+    const legCloth = player ? 0xa88a62 : look.cloth2;
+    const thighMat = mt(foldTex(legCloth, { w: 10, h: 8, every: 5 }));
+    const thigh = () => loft(B([[-0.08, 0.05, 0.055], [0.04, 0.086, 0.094], [0.35, 0.082, 0.09, 0, 0.004], [0.75, 0.064, 0.068], [1.02, 0.056, 0.058]]), { seg: 10 });
+    this.thighR = new Limb(thigh(), thighMat);
+    this.thighL = new Limb(thigh(), thighMat);
+    const boots = player || look.armor;
+    const shin = () =>
+      loft(
+        B(
+          boots
+            ? [[-0.02, 0.054, 0.056], [0.13, 0.056, 0.062, 0, -0.008], [0.15, 0.071, 0.077, 0, -0.008], [0.24, 0.071, 0.079, 0, -0.012], [0.27, 0.063, 0.074, 0, -0.012], [0.55, 0.056, 0.063, 0, -0.008], [0.86, 0.045, 0.049], [1.05, 0.05, 0.056, 0, 0.008]]
+            : [[-0.02, 0.052, 0.054], [0.22, 0.058, 0.07, 0, -0.012], [0.5, 0.051, 0.058, 0, -0.008], [0.84, 0.038, 0.042], [1.05, 0.042, 0.048, 0, 0.004]],
+        ),
+        { seg: 10 },
+      );
+    const leather = 0x6e4630;
+    const shinMat = player
+      ? mt(paint(10, 14, (x, y) => (y >= 12 ? legCloth : y === 11 || y === 10 ? 0x8f6240 : y === 6 || y === 3 ? shade(leather, 0.62) : x === 5 && y < 9 ? shade(leather, 1.25) : leather)))
+      : look.armor
+        ? mt(paint(12, 14, (x, y) => (y >= 12 ? legCloth : x % 3 === 0 ? shade(plate, 0.55) : y === 8 || y === 3 ? look.trim : shade(plate, 1.25))))
+        : mt(wrapTex(straw ? look.cloth : shinobi ? shade(look.cloth2, 0.9) : 0xd9d0bc));
+    this.shinR = new Limb(shin(), shinMat);
+    this.shinL = new Limb(shin(), shinMat);
     for (const l of [this.uArmR, this.lArmR, this.uArmL, this.lArmL, this.thighR, this.shinR, this.thighL, this.shinL]) this.root.add(l.mesh);
-    // Joint cubes close the gap where two bone boxes meet at an angle (no outline: one silhouette).
+    // Elbow and knee: a rounded joint closes the gap where two bones meet at an angle.
     for (let i = 0; i < 4; i++) {
-      const sz = (i < 2 ? 0.112 : 0.14) * bulk;
-      const j = box(sz, sz, sz, i < 2 ? armTopMat : legMat, false);
+      const r = (i < 2 ? 0.047 : 0.057) * bulk;
+      const j = part(loft([[-r, r * 0.3, r * 0.3], [-r * 0.7, r * 0.72, r * 0.72], [0, r, r], [r * 0.7, r * 0.72, r * 0.72], [r, r * 0.3, r * 0.3]], { seg: 8 }), i < 2 ? sleeve : thighMat, false);
       this.joints.push(j);
       this.root.add(j);
     }
-    const handMat = kind === 'player' ? cloth2 : skin;
-    this.handRMesh = box(0.1, 0.1, 0.1, handMat);
-    this.handLMesh = box(0.1, 0.1, 0.1, handMat);
-    const footGeo = new THREE.BoxGeometry(0.12, 0.08, 0.25);
-    footGeo.translate(0, 0.04, 0.04);
-    const footMat = m(kind === 'dummy' ? look.cloth2 : 0x54403a);
-    const foot = () => {
-      const f = new THREE.Mesh(footGeo, footMat);
-      f.castShadow = true;
-      addOutline(f);
-      return f;
-    };
+    // Fists: along the forearm, knuckles forward.
+    const fist = () => loft([[-0.055, 0.03, 0.032], [-0.03, 0.036, 0.042], [0.012, 0.04, 0.05], [0.042, 0.034, 0.044], [0.052, 0.018, 0.026]], { seg: 8, n: 3 });
+    const handMat = player ? m(0x855a38) : straw ? m(look.cloth) : skin;
+    this.handRMesh = part(fist(), handMat);
+    this.handLMesh = part(fist(), handMat);
+    // Shoes: heel to toe along +z.
+    const sole = boots ? 0x54382a : straw ? look.cloth2 : 0xe6dfd0;
+    const footMat = straw ? m(look.cloth2) : boots ? m(sole) : mt(paint(8, 10, (x, y) => (y === 3 || y === 4 ? 0x8a6a40 : x === 0 || x === 7 ? 0xa8894e : sole)));
+    const foot = () =>
+      part(
+        turned(
+          loft([[-0.09, 0.024, 0.026, 0, -0.03], [-0.065, 0.04, 0.044, 0, -0.044], [0.0, 0.043, 0.048, 0, -0.048], [0.07, 0.05, 0.034, 0, -0.034], [0.13, 0.047, 0.026, 0, -0.026], [0.17, 0.028, 0.017, 0, -0.018]], { seg: 10, n: 2.6 }),
+          new THREE.Matrix4().makeRotationX(Math.PI / 2),
+        ),
+        footMat,
+      );
     this.footRMesh = foot();
     this.footLMesh = foot();
     for (const x of [this.handRMesh, this.handLMesh, this.footRMesh, this.footLMesh]) this.root.add(x);
 
-    // Skirt / hakama / armor tassets: a box that flares toward the hem.
+    // ── Worn over the hips: tunic skirt, hakama, tassets ──
     if (look.skirt !== 'none') {
-      const long = look.skirt === 'hakama';
-      const armored = look.skirt === 'armor';
-      const geo = long
-        ? flareGeo(0.36 * bulk, 0.25 * bulk, 0.62 * bulk, 0.5 * bulk, 0.6)
-        : armored
-          ? flareGeo(0.38 * bulk, 0.27 * bulk, 0.58 * bulk, 0.44 * bulk, 0.38)
-          : flareGeo(0.36 * bulk, 0.25 * bulk, 0.48 * bulk, 0.37 * bulk, 0.34);
-      const mat = long
-        ? m(0xffffff, { map: tex(['llll', 'llll', 'llll', 'llll', 'LLLL'], { l: look.cloth2, L: shade(look.cloth2, 0.75) }), side: THREE.DoubleSide })
-        : armored
-          ? m(0xffffff, { map: tex(['aaaa', 'AAAA', 'tttt', 'aaaa', 'AAAA', 'tttt'], P), side: THREE.DoubleSide })
-          : m(0xffffff, { map: tex(['cccc', 'cccc', 'cccc', 'CCCC', 'tttt'], P), side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      addOutline(mesh);
-      this.skirt = mesh;
-      this.root.add(mesh);
+      const k = bulk;
+      if (kimono) {
+        this.drape = new Drape(
+          [
+            { y: 0.1, rx: 0.142 * k, rz: 0.108 * k, leg: 0.03 },
+            { y: -0.04, rx: 0.165 * k, rz: 0.132 * k, leg: 0.09 * k },
+            { y: -0.2, rx: 0.185 * k, rz: 0.15 * k, leg: 0.108 * k },
+            { y: -0.38, rx: 0.2 * k, rz: 0.165 * k, leg: 0.114 * k },
+            { y: -0.55, rx: 0.215 * k, rz: 0.18 * k, leg: 0.12 * k },
+            { y: -0.7, rx: 0.228 * k, rz: 0.192 * k, leg: 0.128 * k },
+          ],
+          mt(foldTex(look.cloth2, { w: 40, h: 14, every: 4, hem: shade(look.cloth2, 0.66), hemRows: 0 }), THREE.DoubleSide),
+        );
+      } else if (look.armor) {
+        this.drape = new Drape(
+          [
+            { y: 0.08, rx: 0.155 * k, rz: 0.12 * k, leg: 0.03 },
+            { y: -0.02, rx: 0.178 * k, rz: 0.142 * k, leg: 0.09 * k },
+            { y: -0.14, rx: 0.198 * k, rz: 0.162 * k, leg: 0.108 * k },
+            { y: -0.28, rx: 0.214 * k, rz: 0.18 * k, leg: 0.116 * k },
+          ],
+          mt(paint(35, 12, (x, y) => (x % 7 === 0 ? 0x1c181e : y % 4 === 3 ? shade(plate, 0.45) : y % 4 === 2 ? (x % 2 ? look.trim : shade(look.trim, 0.78)) : y % 4 === 0 ? shade(plate, 1.35) : plate)), THREE.DoubleSide),
+        );
+      } else {
+        this.drape = new Drape(
+          [
+            { y: 0.08, rx: 0.14 * k, rz: 0.106 * k, leg: 0.03 },
+            { y: -0.03, rx: 0.17 * k, rz: 0.142 * k, leg: 0.1 * k },
+            { y: -0.14, rx: 0.184 * k, rz: 0.156 * k, leg: 0.112 * k },
+            { y: -0.27, rx: 0.2 * k, rz: 0.166 * k, leg: 0.11 * k },
+          ],
+          mt(foldTex(look.cloth, { w: 32, h: 9, every: 5, trim: look.trim, hem: shade(look.cloth, 0.72) }), THREE.DoubleSide),
+        );
+      }
+      this.skirt = this.drape.mesh;
+      this.root.add(this.skirt);
     }
     if (look.cape !== null) {
-      this.cape = new Cape(0.46 * bulk, 0.92, m(look.cape));
+      this.cape = new Cape(0.46 * bulk, player ? 0.86 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? shade(look.cape!, 1.35) : y === 17 ? shade(look.cape!, 0.7) : (x + (y > 9 ? 1 : 0)) % 5 === 0 ? shade(look.cape!, 0.78) : (x + (y > 9 ? 1 : 0)) % 5 === 2 ? shade(look.cape!, 1.14) : look.cape!)), THREE.DoubleSide));
       this.root.add(this.cape.group);
     }
     if (look.armor) {
+      // Shoulder guards (sode): curved, laced plates hanging over the upper arm.
       for (let i = 0; i < 2; i++) {
-        const pad = box(0.19 * bulk, 0.07, 0.23 * bulk, laced);
-        const edge = box(0.2 * bulk, 0.025, 0.24 * bulk, trim, false);
-        edge.position.y = -0.04;
-        pad.add(edge);
+        const geo = turned(loft(B([[-0.17, 0.1, 0.1], [-0.05, 0.096, 0.096], [0.045, 0.078, 0.078], [0.07, 0.05, 0.05]]), { seg: 8, openTop: true, openBottom: true, gap: [2.0, 2.0, 1.9, 1.7] }), new THREE.Matrix4().makeRotationY(((i === 0 ? 1 : -1) * Math.PI) / 2));
+        const pad = part(geo, mt(lameTex(plate, look.trim, 12, 12, 4), THREE.DoubleSide));
         this.shoulderPads.push(pad);
         this.root.add(pad);
       }
-      this.chestPlate = box(0.37 * bulk, 0.32, 0.07, laced);
+      // Cuirass (dō).
+      this.chestPlate = part(loft(B(TORSO.slice(1, 7), bulk, 0.012), { seg: 16, n: 2.7, openTop: true, openBottom: true }), mt(paint(28, 14, (x, y) => {
+        const d = Math.abs(x - 13.5);
+        if (y < 2) return d < 9 ? look.trim : shade(plate, 0.6);
+        if (y % 3 === 1) return shade(plate, 0.5);
+        if (y % 3 === 0) return x % 2 ? look.trim : shade(look.trim, 0.75);
+        return shade(plate, 1.3);
+      }), THREE.DoubleSide));
       this.root.add(this.chestPlate);
     }
+    void lame;
 
     // Contact shadow: a soft-edged dark patch that ties the feet to the ground in any light.
     const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.014;
-    blob.scale.setScalar(0.5 * bulk);
+    blob.scale.setScalar(0.42 * bulk);
     blob.renderOrder = 1;
     blob.name = 'blob';
     this.root.add(blob);
@@ -577,15 +634,17 @@ export class CharacterView {
     }
     if (this.offhand) this.root.add(this.offhand);
 
-    if (kind === 'player') {
+    if (player) {
       this.rangerBow = buildRangerBow();
       this.root.add(this.rangerBow.group);
-      const q = box(0.1, 0.5, 0.1, m(0x7a5a3c));
+      const q = part(loft([[-0.25, 0.04, 0.036], [-0.1, 0.05, 0.044], [0.24, 0.058, 0.05], [0.26, 0.05, 0.044]], { seg: 10 }), mt(paint(8, 12, (x, y) => (y === 1 || y === 9 ? 0xd8b878 : (x + y) % 7 === 0 ? 0x5a3a26 : 0x7a5232))));
       this.quiver = q;
       this.root.add(q);
-      const fletch = box(0.11, 0.1, 0.11, m(0xf4eedc));
-      fletch.position.y = 0.3;
-      q.add(fletch);
+      for (const [fx, fz, c] of [[-0.02, 0.012, 0xf4eedc], [0.018, 0.016, 0xc8402f], [0.004, -0.018, 0xf4eedc]] as const) {
+        const fletch = box(0.026, 0.11, 0.026, m(c));
+        fletch.position.set(fx, 0.3, fz);
+        q.add(fletch);
+      }
     }
     if (kind === 'player' || kind === 'archer') {
       const geo = new THREE.BoxGeometry(0.02, 0.8, 0.02);
@@ -605,83 +664,208 @@ export class CharacterView {
     });
   }
 
-  /** A cube head with a pixel face, plus the headgear that tells the enemy types apart. */
-  private buildHead(look: Look, m: (c: number, o?: Parameters<typeof toonMat>[1]) => THREE.MeshToonMaterial, tex: (rows: string[], pal: Record<string, number>) => THREE.Texture): THREE.Group {
+  /** What is drawn on the torso, once around (32 columns, front centre in the middle). */
+  private torsoTex(player: boolean, kimono: boolean, shinobi: boolean, straw: boolean): THREE.DataTexture {
+    const L = this.look;
+    const c = L.cloth;
+    const dark = shade(c, 0.74);
+    const lite = shade(c, 1.12);
+    return paint(32, 24, (x, y) => {
+      const d = Math.abs(x - 15.5);
+      if (straw) return (x + (y >> 1)) % 4 === 0 ? shade(c, 0.74) : y % 8 === 7 ? L.trim : (x * 7 + y * 3) % 11 === 0 ? lite : c;
+      if (player) {
+        // Laced tunic front, quiver strap over the left shoulder.
+        const strap = 15.5 + (y - 9) * 0.62;
+        if (d < 9 && Math.abs(x - strap) < 1.1) return Math.abs(x - strap) < 0.5 ? 0x8a5c38 : 0x5a3a26;
+        if (d < 1 && y > 4 && y < 15) return y % 2 ? 0xd8c49a : dark;
+        if (d < 2 && y > 3 && y < 16) return dark;
+      }
+      if (kimono) {
+        // V of skin, white under-collar, left side folded over the right.
+        const v = 8.5 - y;
+        if (y < 9 && d < v * 0.5) return shade(L.skin, y < 3 ? 0.72 : 0.94);
+        if (y < 10 && d < v * 0.5 + 1.2) return L.trim;
+        const fold = 15.5 - (y - 9) * 0.55;
+        if (y >= 9 && y < 19 && Math.abs(x - fold) < 0.8) return dark;
+      }
+      if (shinobi && y < 12) {
+        const v = 9 - y;
+        if (Math.abs(d - Math.max(0, v * 0.5)) < 0.8) return L.trim;
+      }
+      if (L.armor) return shade(L.cloth2, (x + y) % 6 === 0 ? 0.7 : 1);
+      // Folds gather toward the belt.
+      const f = (x + (y > 14 ? 1 : 0)) % 6;
+      return y > 10 && f === 0 ? dark : y > 7 && f === 2 ? lite : d > 14 ? shade(c, 0.9) : c;
+    });
+  }
+
+  /** A modelled head (jaw, nose, ears) with a painted face, plus the headgear that tells types apart. */
+  private buildHead(look: Look, m: (c: number, o?: Parameters<typeof toonMat>[1]) => THREE.MeshToonMaterial, mt: (t: THREE.DataTexture, side?: THREE.Side) => THREE.MeshToonMaterial): THREE.Group {
     const g = new THREE.Group();
-    const HS = 0.25;
-    const hair = 0x2e2428;
-    const P: Record<string, number> = {
-      s: look.skin, k: shade(look.skin, 0.62), d: 0x1c1418, h: hair, m: shade(look.skin, 0.72), w: 0xffffff,
-      c: look.cloth, C: shade(look.cloth, 0.7), t: look.trim, r: 0xc8402f, e: 0xff5a3c, n: 0x2a2024, N: 0x4a3a3c,
+    const kind = this.kind;
+    const hair = kind === 'player' ? 0x5a3a24 : 0x2a2226;
+    const HEAD: Ring[] = [
+      [-0.128, 0.034, 0.034, 0, 0.046],
+      [-0.11, 0.058, 0.062, 0, 0.03],
+      [-0.07, 0.077, 0.088, 0, 0.014],
+      [-0.01, 0.088, 0.1, 0, 0.004],
+      [0.05, 0.093, 0.104],
+      [0.095, 0.08, 0.092, 0, -0.004],
+      [0.125, 0.046, 0.055, 0, -0.006],
+      [0.134, 0.012, 0.014, 0, -0.006],
+    ];
+    /** A shell that follows the head at `grow` metres, between two heights. */
+    const shell = (y0: number, y1: number, grow: number, o: Parameters<typeof loft>[1] = {}, steps = 4): THREE.BufferGeometry => {
+      const rings: Ring[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const y = y0 + ((y1 - y0) * i) / steps;
+        let k = 0;
+        while (k < HEAD.length - 2 && HEAD[k + 1][0] < y) k++;
+        const u = Math.max(0, Math.min(1, (y - HEAD[k][0]) / (HEAD[k + 1][0] - HEAD[k][0])));
+        const mix = (n: 1 | 2 | 4) => (HEAD[k][n] ?? 0) + ((HEAD[k + 1][n] ?? 0) - (HEAD[k][n] ?? 0)) * u;
+        rings.push([y, mix(1) + grow, mix(2) + grow, 0, mix(4)]);
+      }
+      return loft(rings, { seg: 14, n: 2.3, ...o });
     };
-    const F = HEADS[look.hat];
-    const face = m(0xffffff, { map: tex(F.front, P) });
-    // Side rows are drawn for the −x face (hair at the back); the +x face is its mirror image.
-    const side = m(0xffffff, { map: tex(F.side, P) });
-    const sideMirror = m(0xffffff, { map: tex(F.side.map((r) => [...r].reverse().join('')), P) });
-    const top = m(P[F.top]);
-    const chin = m(P[F.side[7][0]]);
     const add = (mesh: THREE.Mesh, x = 0, y = 0, z = 0) => {
       mesh.position.set(x, y, z);
       g.add(mesh);
       return mesh;
     };
-    add(box(HS, HS, HS * 0.96, [sideMirror, side, top, chin, face, m(0xffffff, { map: tex(F.side.map((r) => r[0].repeat(8)), P) })]));
-    const cloth = m(look.cloth);
+    const armoured = look.hat === 'kabuto' || look.hat === 'kabutoBoss';
+    const boss = look.hat === 'kabutoBoss';
+    if (look.hat === 'straw') {
+      add(part(loft([[-0.12, 0.05, 0.05], [-0.08, 0.09, 0.09], [0.03, 0.11, 0.11], [0.1, 0.085, 0.085], [0.13, 0.03, 0.03]], { seg: 12 }), mt(paint(24, 12, (x, y) => (y === 9 || y === 10 ? look.trim : Math.abs(Math.abs(x - 11.5) - 2.5) < 0.8 && y === 5 ? 0x3a2a1c : (x + y) % 4 === 0 ? shade(look.skin, 0.8) : look.skin)))));
+      add(part(loft([[0.05, 0.2, 0.2], [0.06, 0.2, 0.2], [0.13, 0.08, 0.08], [0.17, 0.01, 0.01]], { seg: 12 }), mt(foldTex(0xd8b468, { w: 24, h: 4, every: 3 }))));
+      return g;
+    }
+    const face = faceTex({
+      skin: look.skin,
+      hair,
+      hairline: look.hat === 'band' ? 4 : 3,
+      eye: armoured ? (boss ? 0xff5a30 : 0xffb050) : kind === 'player' ? 0x3f6a3a : 0x4a2c1c,
+      glow: armoured,
+      brow: hair,
+      beard: kind === 'ronin' || kind === 'shield' ? shade(look.skin, 0.66) : undefined,
+      band: look.hat === 'band' ? 0xe04030 : undefined,
+    });
+    const headMesh = add(part(loft(HEAD, { seg: 16, n: 2.3 }), mt(face)));
+    headMesh.name = 'face';
+    // Nose bridge and ears, when nothing covers them.
+    if (!armoured && look.hat !== 'hood' && look.hat !== 'mask') {
+      const nose = add(part(loft([[-0.022, 0.014, 0.014, 0, 0.004], [-0.012, 0.015, 0.018, 0, 0.006], [0.03, 0.007, 0.008, 0, -0.004]], { seg: 6 }), m(shade(look.skin, 1.06)), false), 0, -0.026, 0.1);
+      nose.name = 'nose';
+      for (const x of [-1, 1]) add(part(loft([[-0.026, 0.006, 0.01], [0.0, 0.009, 0.017], [0.022, 0.007, 0.013]], { seg: 6 }), m(shade(look.skin, 0.9)), false), x * 0.09, -0.008, -0.004);
+    }
     switch (look.hat) {
       case 'hood': {
-        // The hood wraps the top, back and sides; the face pokes out in front under a small brim.
-        add(box(0.29, 0.28, 0.27, cloth), 0, 0.02, -0.03);
-        add(box(0.29, 0.05, 0.07, cloth), 0, 0.125, 0.115);
-        add(box(0.14, 0.12, 0.12, cloth), 0, 0.02, -0.2);
+        // A cloth hood framing the face, with a soft point behind; scarf up over nose and mouth.
+        const c = look.cape!;
+        add(
+          part(
+            loft(
+              [[-0.17, 0.118, 0.115, 0, -0.018], [-0.08, 0.116, 0.126, 0, -0.022], [0.01, 0.118, 0.134, 0, -0.022], [0.08, 0.112, 0.132, 0, -0.022], [0.128, 0.084, 0.11, 0, -0.03], [0.156, 0.03, 0.052, 0, -0.04]],
+              { seg: 16, gap: [0.72, 0.82, 0.84, 0.74, 0.42, 0.05] },
+            ),
+            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? shade(c, 1.35) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.8) : c)), THREE.DoubleSide),
+          ),
+        );
+        const tail = add(part(loft([[-0.09, 0.012, 0.012], [-0.05, 0.03, 0.03], [0.02, 0.045, 0.045], [0.06, 0.03, 0.03]], { seg: 8 }), m(shade(c, 0.92))), 0, 0.05, -0.155);
+        tail.rotation.x = 0.7;
+        add(part(shell(-0.127, -0.022, 0.011, { openTop: true }), mt(foldTex(look.trim, { w: 18, h: 6, every: 6 }), THREE.DoubleSide)));
         break;
       }
       case 'jingasa':
       case 'jingasaDark': {
-        const straw = look.hat === 'jingasa';
-        const c1 = m(straw ? 0xe0b860 : 0x4a4440);
-        const c2 = m(straw ? 0xc79a48 : 0x34302e);
-        add(box(0.64, 0.035, 0.64, c2), 0, 0.105, 0);
-        add(box(0.44, 0.05, 0.44, c1), 0, 0.145, 0);
-        add(box(0.22, 0.05, 0.22, c2), 0, 0.19, 0);
+        const light = look.hat === 'jingasa';
+        const c = light ? 0xe0b860 : 0x3c3638;
+        const rim = light ? 0xb98a3c : 0xc8a048;
+        add(
+          part(
+            loft([[0.052, 0.285, 0.285], [0.064, 0.29, 0.29], [0.1, 0.215, 0.215], [0.15, 0.115, 0.115], [0.182, 0.04, 0.04], [0.19, 0.008, 0.008]], { seg: 16 }),
+            mt(paint(32, 8, (x, y) => (y >= 7 ? rim : !light && y === 3 && Math.abs(x - 15.5) < 3 ? rim : x % 4 === 0 ? shade(c, 0.78) : c))),
+          ),
+          0,
+          0.01,
+          0,
+        );
+        // Chin cord.
+        add(part(shell(-0.126, 0.03, 0.004, { openTop: true, openBottom: true, gap: [1.2, 1.2, 1.25, 1.3, 1.35], seg: 10 }), mt(paint(20, 2, (x) => (x < 2 || x > 17 ? 0xc03a2c : hair))), false)).visible = light;
         break;
       }
       case 'kabuto':
       case 'kabutoBoss': {
-        const boss = look.hat === 'kabutoBoss';
-        const bowl = m(boss ? 0x3a2226 : look.trim);
+        const bowl = boss ? 0x3a2226 : 0x34343e;
         const gold = m(0xf0c050);
-        add(box(0.3, 0.13, 0.3, bowl), 0, 0.1, 0);
-        add(box(0.32, 0.03, 0.1, gold), 0, 0.05, 0.13);
-        // Shikoro: the neck guard flaring out at the back and sides.
-        add(box(0.4, 0.1, 0.24, m(0xffffff, { map: tex(['aaaa', 'tttt', 'aaaa'], { a: look.cloth, t: look.trim }) })), 0, -0.03, -0.09);
-        if (boss) {
-          // Crescent crest.
-          for (const s of [-1, 1]) {
-            const horn = add(box(0.05, 0.26, 0.03, gold), s * 0.17, 0.3, 0.12);
-            horn.rotation.z = -s * 0.3;
-            horn.name = 'armor';
+        add(part(loft([[0.03, 0.122, 0.134], [0.075, 0.124, 0.136], [0.13, 0.1, 0.112], [0.17, 0.055, 0.062], [0.185, 0.02, 0.022]], { seg: 16, openBottom: true }), mt(paint(32, 8, (x, y) => (y >= 7 ? 0xd9a93f : x % 4 === 0 ? 0xc99a3a : shade(bowl, x % 4 === 1 ? 1.4 : 1))), THREE.DoubleSide)));
+        // Visor, neck guard flaring over the shoulders, turned-back wings.
+        const visor = add(part(loft([[-0.01, 0.142, 0.075], [0.004, 0.128, 0.06]], { seg: 12, n: 2.4 }), m(shade(bowl, 1.3))), 0, 0.042, 0.092);
+        visor.rotation.x = 0.35;
+        add(part(loft([[-0.13, 0.205, 0.2, 0, -0.03], [-0.07, 0.175, 0.178, 0, -0.022], [-0.01, 0.146, 0.156, 0, -0.012], [0.045, 0.126, 0.138]], { seg: 16, openTop: true, openBottom: true, gap: [1.15, 1.1, 1.05, 1.0] }), mt(lameTex(shade(look.cloth, 0.8), look.trim, 28, 12, 4), THREE.DoubleSide)));
+        for (const x of [-1, 1]) {
+          const w = add(box(0.05, 0.075, 0.014, m(look.cloth)), x * 0.142, 0.03, 0.062);
+          w.rotation.set(0, x * 0.7, x * 0.12);
+        }
+        // Iron half-mask with a white moustache; bared teeth on the general's.
+        add(part(shell(-0.128, -0.026, 0.01, { openTop: true }), mt(paint(28, 8, (x, y) => {
+          const d = Math.abs(x - 13.5);
+          if (boss && y === 4 && d < 4) return x % 2 ? 0xf6efe0 : 0x1a1216;
+          if (y === 2 && d > 1 && d < 4.5) return 0xe8e0d0;
+          return y === 0 ? 0xc99a3a : (boss ? 0x7a2226 : 0x3a3a44);
+        }), THREE.DoubleSide)));
+        add(part(loft([[-0.02, 0.018, 0.02], [0.02, 0.01, 0.01]], { seg: 6 }), m(boss ? 0x8a2a2e : 0x4a4a56), false), 0, -0.026, 0.108);
+        // Crest: antler blades for the armoured samurai, a great crescent for the general.
+        const n = boss ? 5 : 3;
+        for (const x of [-1, 1])
+          for (let i = 0; i < n; i++) {
+            const a = (boss ? 0.55 : 0.28) + i * (boss ? 0.3 : 0.12);
+            const R = boss ? 0.16 : 0.0;
+            const h = boss ? 0.075 : 0.085;
+            const horn = add(part(loft([[-h / 2, 0.022 - i * (boss ? 0.0035 : 0.004), 0.007], [h / 2, 0.019 - i * (boss ? 0.0035 : 0.004), 0.007]], { seg: 6, n: 3 }), gold));
+            if (boss) {
+              horn.position.set(x * Math.sin(a + 0.35) * R * 0.95, 0.245 - Math.cos(a + 0.35) * R * 0.9, 0.128);
+              horn.rotation.z = x * (-(Math.PI / 2) + a + 0.35);
+              horn.name = 'armor';
+            } else {
+              horn.position.set(x * (0.032 + i * 0.026 + i * i * 0.004), 0.13 + i * 0.072, 0.122);
+              horn.rotation.z = -x * a * 1.25;
+            }
           }
-          add(box(0.3, 0.05, 0.03, gold), 0, 0.185, 0.12).name = 'armor';
-        } else {
-          for (const s of [-1, 1]) {
-            const horn = add(box(0.045, 0.22, 0.03, gold), s * 0.09, 0.26, 0.12);
-            horn.rotation.z = -s * 0.5;
-          }
+        const disc = add(part(loft([[-0.022, 0.012, 0.008], [0, 0.024, 0.012], [0.022, 0.012, 0.008]], { seg: 8 }), gold), 0, 0.092, 0.135);
+        if (boss) disc.name = 'armor';
+        break;
+      }
+      case 'mask': {
+        // Shinobi wrap: cloth over hair and mouth, eyes free, a red brow guard with loose tails.
+        const c = look.cloth;
+        const cm = mt(foldTex(c, { w: 18, h: 6, every: 6 }), THREE.DoubleSide);
+        add(part(shell(-0.127, -0.03, 0.01, { openTop: true }), cm));
+        add(part(shell(0.026, 0.133, 0.012, { openBottom: true }), cm));
+        add(part(shell(-0.05, 0.05, 0.011, { openTop: true, openBottom: true, gap: [0.95, 0.95, 0.95, 0.95, 0.95] }), cm));
+        add(part(shell(0.034, 0.066, 0.017, { openTop: true, openBottom: true }, 2), m(look.trim, { side: THREE.DoubleSide })));
+        const plateMesh = add(box(0.075, 0.03, 0.012, steelMat(0xcfd6de)), 0, 0.05, 0.118);
+        plateMesh.rotation.x = -0.1;
+        for (const x of [0, 1]) {
+          const t = add(box(0.03, 0.2 - x * 0.05, 0.01, m(shade(look.trim, 1 - x * 0.15))), -0.012 + x * 0.03, -0.045 + x * 0.02, -0.135 - x * 0.012);
+          t.rotation.set(0.28 + x * 0.12, 0, x ? 0.2 : -0.14);
         }
         break;
       }
-      case 'mask':
-        add(box(0.07, 0.07, 0.1, m(0xc02a3c)), 0.05, 0.02, -0.16);
+      case 'band': {
+        // Archer: topknot and headband tails.
+        const knot = add(part(loft([[-0.05, 0.018, 0.018], [-0.01, 0.024, 0.022], [0.05, 0.02, 0.018], [0.07, 0.008, 0.008]], { seg: 8 }), m(hair)), 0, 0.14, -0.045);
+        knot.rotation.x = -0.9;
+        add(part(shell(0.036, 0.07, 0.006, { openTop: true, openBottom: true }, 2), m(0xe04030, { side: THREE.DoubleSide })));
+        for (const x of [0, 1]) {
+          const t = add(box(0.026, 0.2 - x * 0.04, 0.01, m(x ? 0xb8342a : 0xe04030)), -0.012 + x * 0.028, -0.04, -0.122);
+          t.rotation.set(0.25 + x * 0.1, 0, x ? 0.18 : -0.12);
+        }
         break;
-      case 'band':
-        add(box(0.06, 0.14, 0.05, m(0xf0e6cc)), 0.05, -0.02, -0.15);
-        break;
-      case 'straw':
-        add(box(0.34, 0.04, 0.34, m(0xe0c078)), 0, 0.13, 0);
-        add(box(0.2, 0.07, 0.2, m(0xcaa860)), 0, 0.18, 0);
-        break;
+      }
     }
+    void FACE_W;
+    void FACE_H;
+    g.scale.setScalar(1.08);
     return g;
   }
 
@@ -747,7 +931,7 @@ export class CharacterView {
     this.torso.quaternion.copy(chestQ);
     this.pelvisMesh.position.copy(pel);
     this.pelvisMesh.quaternion.copy(hipQ);
-    this.neck.place(S.tmp.copy(chestTop).setY(chestTop.y - 0.03), headPos);
+    this.neck.place(S.tmp.copy(chestTop).lerp(pel, 0.08), headPos);
     this.head.position.copy(headPos);
     this.head.quaternion.copy(headQ);
     this.jHead.copy(headPos);
@@ -757,16 +941,21 @@ export class CharacterView {
     this.lArmR.place(elbowR, handR);
     this.uArmL.place(shL, elbowL);
     this.lArmL.place(elbowL, handL);
-    this.thighR.place(hipR, kneeR);
-    this.shinR.place(kneeR, ankR);
-    this.thighL.place(hipL, kneeL);
-    this.shinL.place(kneeL, ankL);
+    // Knees and calves face the way the leg bends.
+    const fR = S.fwdR.copy(kneeR).sub(S.tmp.addVectors(hipR, ankR).multiplyScalar(0.5)).add(S.tmp2.set(0, 0, 0.12).applyQuaternion(hipQ));
+    const fL = S.fwdL.copy(kneeL).sub(S.tmp.addVectors(hipL, ankL).multiplyScalar(0.5)).add(S.tmp2.set(0, 0, 0.12).applyQuaternion(hipQ));
+    this.thighR.place(hipR, kneeR, fR);
+    this.shinR.place(kneeR, ankR, fR);
+    this.thighL.place(hipL, kneeL, fL);
+    this.shinL.place(kneeL, ankL, fL);
     this.joints[0].position.copy(elbowR);
     this.joints[1].position.copy(elbowL);
     this.joints[2].position.copy(kneeR);
     this.joints[3].position.copy(kneeL);
     this.handRMesh.position.copy(handR);
     this.handLMesh.position.copy(handL);
+    this.handRMesh.quaternion.copy(this.lArmR.mesh.quaternion);
+    this.handLMesh.quaternion.copy(this.lArmL.mesh.quaternion);
     this.footRMesh.position.copy(footR);
     this.footLMesh.position.copy(footL);
     // Planted feet keep their own heading (the body may turn over them).
@@ -775,27 +964,25 @@ export class CharacterView {
     this.jHandR.copy(handR);
     this.jHandL.copy(handL);
 
-    if (this.skirt) {
-      this.skirt.position.copy(pel);
-      this.skirt.position.y += 0.1;
-      // Let the skirt follow the stride a little.
-      const stride = (footL.z - footR.z) * 0.25;
-      this.skirt.quaternion.copy(hipQ).multiply(S.q.setFromEuler(S.e.set(stride * 0.4, 0, 0)));
-    }
+    this.drape?.update(pel, hipQ, this.legJoints, dt);
     if (this.cape) {
       const tumble = Math.min(1, Math.max(Math.abs(Math.sin(p.bodyPitch / 2)), Math.abs(Math.sin(p.bodyRoll / 2))) * 4);
       S.tmp.set(0, 0.47, -0.13 * bulk).applyQuaternion(chestQ).add(pel);
       this.cape.update(S.tmp, chestQ, p.pelvisYaw + p.torsoYaw, this.root, tumble, dt);
     }
     if (this.chestPlate) {
-      this.chestPlate.position.set(0, 0.3, 0.1 * bulk).applyQuaternion(chestQ).add(pel);
+      this.chestPlate.position.set(0, 0.27, 0).applyQuaternion(chestQ).add(pel);
       this.chestPlate.quaternion.copy(chestQ);
     }
     for (let i = 0; i < this.shoulderPads.length; i++) {
       const pad = this.shoulderPads[i];
-      pad.position.copy(i === 0 ? shR : shL);
-      pad.position.y += 0.03;
-      pad.quaternion.copy(chestQ).multiply(S.q.setFromAxisAngle(Z, (i === 0 ? 1 : -1) * 0.5));
+      // Hinged at the shoulder: hangs from the chest, half following the raised arm.
+      const side = i === 0 ? -1 : 1;
+      const arm = S.tmp2.subVectors(i === 0 ? elbowR : elbowL, i === 0 ? shR : shL).applyQuaternion(S.q2.copy(chestQ).invert()).normalize();
+      const raise = Math.max(0, Math.min(1.5, Math.atan2(arm.x * side, -arm.y))) * 0.75 + 0.12;
+      const swing = Math.max(-0.7, Math.min(0.9, Math.atan2(arm.z, -arm.y + 0.6))) * 0.5;
+      pad.quaternion.copy(chestQ).multiply(S.q.setFromEuler(S.e.set(-swing, 0, side * raise)));
+      pad.position.copy(i === 0 ? shR : shL).add(S.tmp2.set(side * 0.004, 0.005, 0).applyQuaternion(chestQ));
     }
 
     // Weapon in the right hand (the ranger slips the short sword into its hip scabbard to shoot).

@@ -1938,18 +1938,54 @@ describe('리뷰 회귀 6', () => {
     expect(Math.abs(Math.atan2(dir.x, dir.z) - cam.yaw)).toBeLessThan(0.03);
   });
 
-  it('머리 옆면: 왼쪽·오른쪽 면이 거울상 텍스처를 쓴다 (머리카락은 양쪽 모두 뒤통수 쪽)', () => {
+  it('머리 텍스처: 얼굴은 좌우 대칭이고 앞쪽 한가운데에, 머리카락은 뒤통수에 있다', () => {
     const ch = new CharacterView('ronin', new THREE.Texture());
-    const head = (ch as unknown as { head: THREE.Group }).head.children[0] as THREE.Mesh;
-    const mats = head.material as THREE.MeshToonMaterial[];
-    const px = mats[0].map as THREE.DataTexture;
-    const nx = mats[1].map as THREE.DataTexture;
-    expect(px).not.toBe(nx);
-    const w = px.image.width;
-    const row = 4; // a row that has both hair and skin
-    const at = (t: THREE.DataTexture, x: number) => Array.from((t.image.data as Uint8Array).slice((row * w + x) * 4, (row * w + x) * 4 + 3)).join(',');
-    for (let x = 0; x < w; x++) expect(at(px, x)).toBe(at(nx, w - 1 - x));
-    expect(at(px, 0)).not.toBe(at(px, w - 1));
+    const mesh = (ch as unknown as { head: THREE.Group }).head.getObjectByName('face') as THREE.Mesh;
+    const map = (mesh.material as THREE.MeshToonMaterial).map as THREE.DataTexture;
+    const { width: w, height: h } = map.image;
+    const at = (x: number, y: number) => Array.from((map.image.data as Uint8Array).slice((y * w + x) * 4, (y * w + x) * 4 + 3)).join(',');
+    const eyeRow = h - 1 - 8;
+    for (let x = 0; x < w / 2; x++) if (Math.abs(x - 15.5) < 7) expect(at(x, eyeRow)).toBe(at(w - 1 - x, eyeRow));
+    expect(at(0, eyeRow)).not.toBe(at(15, eyeRow));
+    // The front of the head mesh (largest z) is where the middle of the texture lies.
+    const pos = mesh.geometry.getAttribute('position');
+    const uv = mesh.geometry.getAttribute('uv');
+    let best = 0;
+    for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > pos.getZ(best)) best = i;
+    expect(uv.getX(best)).toBeCloseTo(0.5, 5);
+  });
+
+  it('조각한 몸: 모든 부위의 법선이 바깥을 향하고(안팎이 뒤집히지 않음), 외곽선 방향이 있다', () => {
+    const v = new THREE.Vector3();
+    const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    for (const kind of ['player', 'ronin', 'shield', 'spear', 'armored', 'duelist', 'archer', 'boss', 'dummy'] as const) {
+      const ch = new CharacterView(kind, new THREE.Texture());
+      ch.applyPose(basePose(), 0, 1 / 60);
+      ch.applyPose(basePose(), 0, 1 / 60);
+      ch.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.name === 'ink' || m.name === 'blob') return;
+        const g = m.geometry;
+        const pos = g.getAttribute('position');
+        const nor = g.getAttribute('normal');
+        const idx = g.index;
+        expect(g.getAttribute('inkDir') || m.children.length === 0, kind).toBeTruthy();
+        const tri = idx ? idx.count / 3 : pos.count / 3;
+        let bad = 0;
+        for (let t = 0; t < tri; t++) {
+          const [i, j, k] = [0, 1, 2].map((q) => (idx ? idx.getX(t * 3 + q) : t * 3 + q));
+          a.fromBufferAttribute(pos, i);
+          b.fromBufferAttribute(pos, j).sub(a);
+          c.fromBufferAttribute(pos, k).sub(a);
+          v.crossVectors(b, c);
+          if (v.lengthSq() < 1e-14) continue;
+          n.fromBufferAttribute(nor, i).add(new THREE.Vector3().fromBufferAttribute(nor, j)).add(new THREE.Vector3().fromBufferAttribute(nor, k));
+          if (v.normalize().dot(n) < -0.05) bad++;
+        }
+        expect(bad / tri, `${kind} ${m.name}`).toBeLessThan(0.02);
+        for (let i = 0; i < pos.count * 3; i++) if (!Number.isFinite((pos.array as Float32Array)[i])) throw new Error(`${kind}: NaN`);
+      });
+    }
   });
 
   it('갑옷 파쇄 뒤에는 팔꿈치 관절에도 미늘 무늬가 남지 않는다', () => {

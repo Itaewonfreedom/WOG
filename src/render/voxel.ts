@@ -9,7 +9,7 @@ let gradient: THREE.DataTexture | null = null;
 /** Three light bands: shadow, mid, lit. */
 function toonGradient(): THREE.DataTexture {
   if (gradient) return gradient;
-  const steps = [172, 216, 255];
+  const steps = [138, 200, 255];
   const data = new Uint8Array(steps.length * 4);
   steps.forEach((v, i) => data.set([v, v, v, 255], i * 4));
   gradient = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat);
@@ -129,30 +129,5 @@ export function box(w: number, h: number, d: number, mat: THREE.Material | THREE
 export function boneGeo(w: number, d = w): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, 1, d);
   g.translate(0, 0.5, 0);
-  return g;
-}
-
-/**
- * A hanging box that widens downward (skirts, tassets): top (wT × dT) at y = 0, bottom
- * (wB × dB) at y = −h. Flat-shaded, open at the bottom.
- */
-export function flareGeo(wT: number, dT: number, wB: number, dB: number, h: number): THREE.BufferGeometry {
-  const t = [[-wT / 2, 0, dT / 2], [wT / 2, 0, dT / 2], [wT / 2, 0, -dT / 2], [-wT / 2, 0, -dT / 2]];
-  const b = [[-wB / 2, -h, dB / 2], [wB / 2, -h, dB / 2], [wB / 2, -h, -dB / 2], [-wB / 2, -h, -dB / 2]];
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const quad = (a: number[], c: number[], d: number[], e: number[]) => {
-    pos.push(...a, ...c, ...d, ...a, ...d, ...e);
-    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
-  };
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    quad(b[i], b[j], t[j], t[i]);
-  }
-  quad(t[0], t[1], t[2], t[3]); // top cap
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
   return g;
 }
