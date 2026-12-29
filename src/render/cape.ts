@@ -89,15 +89,15 @@ export class Cape {
       const fwd = this.drift.x * Math.sin(a) + this.drift.z * Math.cos(a);
       const lat = this.drift.x * Math.cos(a) - this.drift.z * Math.sin(a);
       const speed = Math.hypot(fwd, lat);
-      const lift = Math.max(-0.1, Math.min(1.15, fwd * 0.17));
+      const lift = Math.max(-0.1, Math.min(0.62, fwd * 0.095));
       const swing = Math.max(-0.6, Math.min(0.6, lat * 0.07 + this.spin * 0.06));
       const n = Math.ceil(d / 0.009);
       const h = d / n;
       for (let s = 0; s < n; s++) {
         for (let i = 0; i < SEGS; i++) {
           // Flutter travels down the cloth and grows with speed.
-          const flutter = Math.sin(this.clock * (5 + speed * 1.6) - i * 1.1) * (0.018 + 0.022 * Math.min(6, speed)) * (0.5 + i * 0.35);
-          const share = i === 0 ? 1 : 0.16;
+          const flutter = Math.sin(this.clock * (5 + speed * 1.6) - i * 1.1) * (0.016 + 0.014 * Math.min(6, speed)) * (0.5 + i * 0.35);
+          const share = i === 0 ? 1 : 0.12;
           const goal = (0.06 + lift) * share + flutter;
           const k = 170 / (1 + i * 0.55);
           this.vel[i] += ((goal - this.ang[i]) * k - this.vel[i] * 13) * h;
@@ -135,13 +135,14 @@ export class Cape {
       a += (this.ang[f] * flat + 0.04 * tumble) * (SEGS / ROWS);
       b += this.side[f] * flat * (SEGS / ROWS);
       if (r === 0) a = this.ang[0] * flat * 0.6;
-      const half = this.width * (0.34 + 0.24 * Math.min(1, t * 1.6));
+      const half = this.width * (0.33 + 0.2 * Math.min(1, t * 1.4));
       for (let c = 0; c <= COLS; c++) {
         const u = (c / COLS) * 2 - 1;
         // Around the shoulders at the top; standing folds that deepen toward the hem.
         const wrap = u * u * (0.085 - 0.05 * t);
         const fold = Math.cos(u * Math.PI * 2.5) * 0.02 * t;
-        const dz = wrap + fold;
+        // (it lies over the belt and the skirt of the tunic, not through them)
+        const dz = wrap + fold - 0.055 * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.05)) * flat;
         // (−u: seen from behind, the outer face looks away from the back)
         pos.setXYZ(r * (COLS + 1) + c, x - u * half, y + dz * Math.sin(a), z + dz * Math.cos(a));
       }

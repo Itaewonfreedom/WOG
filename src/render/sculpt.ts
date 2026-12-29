@@ -188,7 +188,7 @@ export function faceTex(s: FaceSpec): THREE.DataTexture {
       if (y >= 6 && y <= 9 && d < 6.5) return deep;
     } else {
       // Brow slanting to the nose, dark lash line, two rows of open eye.
-      if ((y === 4 && d > 3 && d < 5.6) || (y === 5 && d > 0.9 && d < 4)) return s.brow;
+      if (y === 5 && d > 1.1 && d < 4.4) return s.brow;
       if (y === 7 && d > 1 && d < 4.6) return shade(s.skin, 0.42);
       if (y === 8 && d > 0.9 && d < 4.6) return d < 1.9 || d > 3.6 ? 0xfbf4ea : s.eye;
       if (y === 9 && d > 0.9 && d < 4.6) return d < 1.9 || d > 3.6 ? 0xe4d6c6 : shade(s.eye, 0.7);
@@ -205,7 +205,7 @@ export function faceTex(s: FaceSpec): THREE.DataTexture {
 
 // ── Cloth & armour patterns (once around, front centre in the middle) ───────
 /** Woven cloth: vertical folds and a darker hem. */
-export function foldTex(c: number, o: { w?: number; h?: number; every?: number; hem?: number; trim?: number; hemRows?: number } = {}): THREE.DataTexture {
+export function foldTex(c: number, o: { w?: number; h?: number; every?: number; hem?: number; trim?: number; hemRows?: number; deep?: boolean } = {}): THREE.DataTexture {
   const w = o.w ?? 24;
   const h = o.h ?? 12;
   const every = o.every ?? 4;
@@ -213,17 +213,23 @@ export function foldTex(c: number, o: { w?: number; h?: number; every?: number; 
   return paint(w, h, (x, y) => {
     if (o.trim !== undefined && y >= h - rows) return o.trim;
     if (o.hem !== undefined && y >= h - rows - 1) return o.hem;
+    // Knife pleats: a dark fold, a lit edge, a flat.
+    if (o.deep) {
+      const q = (x + 4) % every;
+      return shade(c, q === 0 ? 0.55 : q === 1 ? 1.22 : q < every / 2 ? 1.06 : q === every - 1 ? 0.8 : 0.94);
+    }
     const f = (x + (y > h / 2 ? 1 : 0)) % every;
     return f === 0 ? shade(c, 0.76) : f === 1 ? shade(c, 1.1) : c;
   });
 }
 
 /** Lamellar armour: rows of plates laced together. */
-export function lameTex(plate: number, lace: number, w = 24, h = 12, row = 4): THREE.DataTexture {
+export function lameTex(plate: number, lace: number, w = 24, h = 12, row = 4, rim = false): THREE.DataTexture {
   return paint(w, h, (x, y) => {
+    if (rim && y === h - 1) return lace;
     const r = y % row;
     if (r === row - 1) return shade(plate, 0.45);
-    if (r === row - 2) return x % 3 === 1 ? shade(lace, 0.8) : lace;
+    if (r === row - 2) return x % 2 ? shade(lace, 0.8) : plate;
     return r === 0 ? shade(plate, 1.35) : plate;
   });
 }
@@ -263,6 +269,8 @@ export class Drape {
     private readonly rows: DrapeRow[],
     mat: THREE.Material,
     seg = 20,
+    /** Trouser legs: how deep the cloth sinks between the legs, front and back. */
+    private readonly split = 0,
   ) {
     this.seg = seg;
     const n = rows.length * (seg + 1);
@@ -347,6 +355,21 @@ export class Drape {
           const B = this.beads[b];
           const h2 = B[3] * B[3] - (B[1] - row.y) * (B[1] - row.y);
           if (h2 > 0) need = Math.max(need, (B[0] - this.cx[i]) * s + (B[2] - this.cz[i]) * c + Math.sqrt(h2));
+        }
+        if (this.split > 0) {
+          const cut = 1 - this.split * Math.pow(Math.abs(c), 7) * clamp01((i - 1) / 2);
+          goal *= cut;
+          need *= cut;
+          // …but never into a leg: at least as far out as the limb itself in this direction.
+          for (let b = 0; b < nb; b++) {
+            const B = this.beads[b];
+            const h2 = B[3] * B[3] - (B[1] - row.y) * (B[1] - row.y);
+            if (h2 <= 0) continue;
+            const bx = B[0] - this.cx[i];
+            const bz = B[2] - this.cz[i];
+            const off = bx * c - bz * s;
+            if (off * off < h2) need = Math.max(need, bx * s + bz * c + Math.sqrt(h2 - off * off) + 0.012);
+          }
         }
         goal = Math.max(goal, need);
         const k = i * (seg + 1) + j;

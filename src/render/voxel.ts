@@ -20,13 +20,40 @@ function toonGradient(): THREE.DataTexture {
 }
 
 export function toonMat(color: number, o: { emissive?: number; map?: THREE.Texture; side?: THREE.Side } = {}): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({
+  const m = new THREE.MeshToonMaterial({
     color: o.map ? 0xffffff : color,
     map: o.map ?? null,
     gradientMap: toonGradient(),
     emissive: o.emissive ?? 0x000000,
     side: o.side ?? THREE.FrontSide,
   });
+  m.onBeforeCompile = figureLight;
+  m.customProgramCacheKey = () => 'wog-figure';
+  return m;
+}
+
+/**
+ * Light on people and things: three crisp bands with a cool violet shadow, and a warm rim where the
+ * low sun catches the edge of the figure.
+ */
+function figureLight(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <gradientmap_pars_fragment>',
+      `vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
+        float d = dot( normal, lightDirection );
+        return d < -0.05 ? vec3( 0.34, 0.31, 0.44 ) : d < 0.42 ? vec3( 0.68, 0.65, 0.72 ) : vec3( 1.06 );
+      }`,
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `#if NUM_DIR_LIGHTS > 0
+        float rimEdge = 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ) * ( gl_FrontFacing ? 1.0 : -1.0 ), 0.0, 1.0 );
+        float rimSun = dot( normalize( vNormal ), directionalLights[ 0 ].direction );
+        if ( gl_FrontFacing && rimEdge > 0.62 && rimSun > 0.1 ) outgoingLight += directionalLights[ 0 ].color * ( 0.05 + 0.1 * diffuseColor.rgb );
+      #endif
+      #include <opaque_fragment>`,
+    );
 }
 
 /**

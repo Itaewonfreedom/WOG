@@ -44,7 +44,7 @@ const STANCE: Record<Family, Key> = {
   yari: { hand: [-0.2, 1.0, -0.12], blade: [0.04, 0.1, 1], edge: [0, 1, 0], torso: -0.35, lean: 0.06, pelvisY: 0.88, step: 0.12 },
   shield: { hand: [-0.26, 1.32, 0.05], blade: [0.02, -0.03, 1], edge: [0, 1, 0], lhand: [0.12, 1.02, 0.38], lblade: [0, 1, 0], ledge: [0.1, 0, 1], torso: 0.05, lean: 0.1, pelvisY: 0.86, step: 0.1 },
   dual: { hand: [-0.26, 1.0, 0.3], blade: [0.1, 0.35, 1], edge: [1, 0, 0], lhand: [0.26, 1.0, 0.26], lblade: [-0.1, 0.35, 1], ledge: [1, 0, 0], torso: 0, lean: 0.15, pelvisY: 0.84, step: 0.1 },
-  archer: { hand: [-0.25, 0.95, 0.12], blade: [0, -0.3, 1], edge: [1, 0, 0], lhand: [0.26, 1.0, 0.22], lblade: [0.05, 1, 0.2], ledge: [0, 0, 1], torso: 0, lean: 0.03, pelvisY: 0.92, step: 0.05 },
+  archer: { bow: 1, hand: [-0.25, 0.95, 0.12], blade: [0, -0.3, 1], edge: [1, 0, 0], lhand: [0.34, 1.0, 0.3], lblade: [0.05, 1, 0.2], ledge: [0, 0, 1], torso: 0, lean: 0.03, pelvisY: 0.92, step: 0.05 },
   dummy: { hand: [-0.45, 1.3, 0.05], blade: [0, -1, 0], lhand: [0.45, 1.3, 0.05], torso: 0, lean: 0, pelvisY: 0.95, step: 0 },
 };
 
@@ -206,9 +206,9 @@ const DUAL: Record<string, Swing> = {
 };
 
 const ARCHER_KNIFE: Swing = {
-  windup: { hand: [-0.4, 1.25, 0.0], blade: [-0.6, 0.6, -0.3], torso: -0.5, step: 0.1 },
-  strike: { hand: [0.0, 1.1, 0.5], blade: [0.4, -0.1, 1], torso: 0.1, lean: 0.2, step: 0.3 },
-  follow: { hand: [0.25, 1.0, 0.3], blade: [0.8, -0.3, 0.2], torso: 0.4, lean: 0.2, step: 0.3 },
+  windup: { bow: 0, hand: [-0.4, 1.25, 0.0], blade: [-0.6, 0.6, -0.3], torso: -0.5, step: 0.1 },
+  strike: { bow: 0, hand: [0.0, 1.1, 0.5], blade: [0.4, -0.1, 1], torso: 0.1, lean: 0.2, step: 0.3 },
+  follow: { bow: 0, hand: [0.25, 1.0, 0.3], blade: [0.8, -0.3, 0.2], torso: 0.4, lean: 0.2, step: 0.3 },
 };
 
 /** The hips drive the cut: a third of every authored torso turn comes from the pelvis (the feet
