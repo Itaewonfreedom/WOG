@@ -232,8 +232,10 @@ export class CameraRig {
     let framed = false;
     let levelled = false;
     let bearing = 0;
+    let apart = 9;
     if (follow) {
       const d = _v.subVectors(follow, player);
+      apart = Math.hypot(d.x, d.z);
       // (Standing on top of the target gives no direction: keep the current heading.)
       if (d.x * d.x + d.z * d.z > 0.36) {
         // The heading points AT the target almost at once (no lag: holding forward closes in
@@ -250,7 +252,9 @@ export class CameraRig {
       // little off the ranger→enemy line (duel framing): the enemy stands beside the ranger on
       // screen, yet forward still closes in and left / right still circle evenly.
       // (It heads straight for the target's own bearing, not along the path the heading took.)
-      this.viewYaw += wrap(bearing + DUEL_YAW_OFFSET * (1 - 0.74 * this.tallness()) - this.viewYaw) * approach(opts.lockTarget ? 4 : 1.6, dt);
+      // (blade to blade it swings out further, so the ranger's own back does not cover the opponent)
+      const near = 1 + 0.55 * Math.max(0, Math.min(1, (3.4 - apart) / 1.6));
+      this.viewYaw += wrap(bearing + near * DUEL_YAW_OFFSET * (1 - 0.74 * this.tallness()) - this.viewYaw) * approach(opts.lockTarget ? 4 : 1.6, dt);
     } else {
       // Free camera (the player took the view, is aiming, or nobody is in front to frame): the
       // picture stays where it is, plus the player's own turn …

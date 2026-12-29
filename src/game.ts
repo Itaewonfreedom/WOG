@@ -805,9 +805,11 @@ export class Game {
       this.embers.emit(at, Math.ceil(n / 2), { color: 0xfff0d0, speed: 2.5, size: 0.05, life: 0.4 });
       return;
     }
-    this.mist.emit(at, n, { color: 0x7a0a08, speed: big ? 5.5 : 3.2, size: big ? 0.13 : 0.09, life: 0.7, gravity: 9, drag: 0.8, up: 0.4, dir, spread: dir ? 0.35 : 1, alpha: 0.95 });
+    // Leaves the body along the cut; it does not hang in front of the face and chest.
+    if (dir) at = at.clone().addScaledVector(dir, 0.16);
+    this.mist.emit(at, n, { color: 0x7a0a08, speed: big ? 5.5 : 3.2, size: big ? 0.1 : 0.075, life: 0.7, gravity: 9, drag: 0.8, up: 0.4, dir, spread: dir ? 0.35 : 1, alpha: 0.95 });
     // A brighter core of drops right at the cut (no smoky cloud).
-    this.mist.emit(at, Math.ceil(n / 2), { color: 0xe0281c, speed: big ? 3.8 : 2.6, size: big ? 0.11 : 0.08, life: 0.3, gravity: 7, drag: 1.4, up: 0.3, dir, spread: 0.5 });
+    this.mist.emit(at, Math.ceil(n / 2), { color: 0xc01e1a, speed: big ? 5.2 : 3.4, size: big ? 0.075 : 0.06, life: 0.26, gravity: 7, drag: 1.2, up: 0.3, dir, spread: 0.4, grow: -0.08 });
     if (big || Math.random() < 0.35) this.decals.add(at.x + (dir?.x ?? 0) * 0.8, at.z + (dir?.z ?? 0) * 0.8, big ? 1.5 : 0.7 + Math.random() * 0.5);
   }
 

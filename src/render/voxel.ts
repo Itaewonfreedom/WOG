@@ -44,7 +44,7 @@ function figureLight(shader: { fragmentShader: string; uniforms: Record<string, 
       '#include <gradientmap_pars_fragment>',
       `vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
         float d = dot( normal, lightDirection );
-        return d < -0.05 ? vec3( 0.46, 0.42, 0.58 ) : d < 0.42 ? vec3( 0.74, 0.71, 0.78 ) : vec3( 1.06 );
+        return d < -0.6 ? vec3( 0.42, 0.38, 0.57 ) : d < -0.05 ? vec3( 0.5, 0.46, 0.61 ) : d < 0.42 ? vec3( 0.74, 0.71, 0.78 ) : vec3( 1.06 );
       }`,
     )
     .replace(
@@ -60,12 +60,20 @@ function figureLight(shader: { fragmentShader: string; uniforms: Record<string, 
       '#include <opaque_fragment>',
       `outgoingLight += diffuseColor.rgb * vec3( 0.75, 0.6, 0.9 ) * 0.12 * max( vNormal.y, 0.0 );
       #if NUM_DIR_LIGHTS > 0
+        // Light from the open sky over the viewer's left shoulder: the low sun stands behind the
+        // people one fights, and without it their near side would be one flat patch of shadow.
+        vec3 nV = normalize( vNormal ) * ( gl_FrontFacing ? 1.0 : -1.0 );
+        float away = 1.0 - smoothstep( -0.1, 0.45, dot( nV, directionalLights[ 0 ].direction ) );
+        float fill = dot( nV, vec3( -0.46, 0.56, 0.69 ) );
+        outgoingLight += diffuseColor.rgb * vec3( 0.92, 0.94, 1.0 ) * away * ( fill > 0.8 ? 0.42 : fill > 0.45 ? 0.2 : 0.0 );
         float rimEdge = 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ) * ( gl_FrontFacing ? 1.0 : -1.0 ), 0.0, 1.0 );
         float rimSun = dot( normalize( vNormal ), directionalLights[ 0 ].direction );
-        if ( gl_FrontFacing && rimEdge > 0.62 && rimSun > 0.1 ) outgoingLight += directionalLights[ 0 ].color * ( 0.05 + 0.1 * diffuseColor.rgb );
+        // (shoulders, hat brims and hoods that look up into the sun glow the most)
+        float up = step( 0.35, vNormal.y );
+        if ( gl_FrontFacing && rimEdge > 0.62 - 0.12 * up && rimSun > 0.05 ) outgoingLight += directionalLights[ 0 ].color * ( 0.06 + ( 0.12 + 0.1 * up ) * diffuseColor.rgb );
       #endif
       // Evening haze: figures further off sink a little into the dusk.
-      outgoingLight = mix( outgoingLight, vec3( 0.62, 0.42, 0.42 ), clamp( ( length( vViewPosition ) - 12.0 ) / 60.0, 0.0, 0.16 ) );
+      outgoingLight = mix( outgoingLight, vec3( 0.62, 0.42, 0.42 ), clamp( ( length( vViewPosition ) - 18.0 ) / 80.0, 0.0, 0.12 ) );
       #include <opaque_fragment>`,
     );
 }

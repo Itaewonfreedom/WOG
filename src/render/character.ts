@@ -25,15 +25,23 @@ interface Look {
 }
 
 const LOOKS: Record<CharKind, Look> = {
-  player: { skin: 0xe2b088, cloth: 0x8dbd68, cloth2: 0x4e4438, trim: 0xd0442f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x2b7a66, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
+  player: { skin: 0xe2b088, cloth: 0x8dbd68, cloth2: 0x4e4438, trim: 0xd0442f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x236c78, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
   ronin: { skin: 0xcb966c, cloth: 0x4a7cc8, cloth2: 0x5a6484, trim: 0xf2e8cc, metal: 0xe6ecf2, hat: 'jingasa', skirt: 'hakama', cape: null, armor: false, weapon: 'katana', offhand: 'none', bulk: 1 },
   shield: { skin: 0xc99068, cloth: 0x9a6a44, cloth2: 0x5e5a64, trim: 0xb23a2e, metal: 0xd8dee5, hat: 'bowl', skirt: 'armor', cape: null, armor: true, weapon: 'shortyari', offhand: 'tate', bulk: 1.08 },
-  spear: { skin: 0xd9a47e, cloth: 0x2fa098, cloth2: 0xa8824a, trim: 0xe0cf9c, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
-  armored: { skin: 0xc79672, cloth: 0x50557c, cloth2: 0x52526e, trim: 0xc9973a, metal: 0xeef2f6, hat: 'kabuto', skirt: 'armor', cape: null, armor: true, weapon: 'nodachi', offhand: 'none', bulk: 1.18 },
-  duelist: { skin: 0xd9a47e, cloth: 0x43387a, cloth2: 0x342e58, trim: 0xe0304a, metal: 0xe6ecf2, hat: 'mask', skirt: 'short', cape: null, armor: false, weapon: 'wakizashi', offhand: 'wakizashi', bulk: 0.95 },
+  spear: { skin: 0xd9a47e, cloth: 0xc87838, cloth2: 0x46507e, trim: 0xf0e2bc, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
+  armored: { skin: 0xc79672, cloth: 0x646c9a, cloth2: 0x40425c, trim: 0xd8a640, metal: 0xeef2f6, hat: 'kabuto', skirt: 'armor', cape: null, armor: true, weapon: 'nodachi', offhand: 'none', bulk: 1.18 },
+  duelist: { skin: 0xd9a47e, cloth: 0x5e4ca8, cloth2: 0x40366e, trim: 0xe0304a, metal: 0xe6ecf2, hat: 'mask', skirt: 'short', cape: null, armor: false, weapon: 'wakizashi', offhand: 'wakizashi', bulk: 0.95 },
   archer: { skin: 0xe6b48c, cloth: 0xeae2c8, cloth2: 0x3a4870, trim: 0xf0e6cc, metal: 0xe6ecf2, hat: 'band', skirt: 'hakama', cape: null, armor: false, weapon: 'knife', offhand: 'yumi', bulk: 0.98 },
-  boss: { skin: 0xc79672, cloth: 0xb02a2c, cloth2: 0x6e3038, trim: 0xf0c050, metal: 0xf4f6fa, hat: 'kabutoBoss', skirt: 'armor', cape: 0x5e1820, armor: true, weapon: 'katana', offhand: 'none', bulk: 1.15 },
+  boss: { skin: 0xc79672, cloth: 0xc4302e, cloth2: 0x3c2c3a, trim: 0xf0c050, metal: 0xf4f6fa, hat: 'kabutoBoss', skirt: 'armor', cape: 0x2a2744, armor: true, weapon: 'katana', offhand: 'none', bulk: 1.15 },
   dummy: { skin: 0xd8b878, cloth: 0xc8a468, cloth2: 0x9a7848, trim: 0x7a5632, metal: 0x888888, hat: 'straw', skirt: 'none', cape: null, armor: false, weapon: 'none', offhand: 'none', bulk: 1.05 },
+};
+
+/** Crest on the back of the cloak (22 × 20 texture): a leaf for the ranger, a ringed diamond for the general. */
+const MON = (x: number, y: number, ranger: boolean): boolean => {
+  const d = Math.abs(x - 10.5);
+  if (ranger) return y >= 8 && y <= 12 && d + Math.abs(y - 10) * 0.8 < 2.2 && !(d < 1 && y === 10);
+  const m = d + Math.abs(y - 8.5);
+  return m < 5 && !(m > 2.4 && m < 3.8);
 };
 
 /** The ranger's hood and cowl: a lighter, warmer green than the cloak below it. */
@@ -685,7 +693,7 @@ export class CharacterView {
       this.root.add(this.skirt);
     }
     if (look.cape !== null) {
-      this.cape = new Cape((player ? 0.56 : 0.68) * bulk, player ? 0.78 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? shade(look.cape!, 1.35) : y === 17 ? shade(look.cape!, 0.7) : y === 1 || y === 2 ? shade(look.cape!, 1.3) : [4, 11, 17].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 0.95) ? shade(look.cape!, 0.6) : [6, 13, 19].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 1.1) ? shade(look.cape!, 1.42) : player && x > 13 && x < 17 && y > 11 && y < 15 ? (x === 14 || y === 12 ? 0x5a6a48 : 0x6f8458) : look.cape!)), THREE.DoubleSide));
+      this.cape = new Cape((player ? 0.56 : 0.68) * bulk, player ? 0.78 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? (player ? 0xe6dcb8 : 0xd9a93f) : MON(x, y, player) ? 0xf0e6cc : y === 17 ? shade(look.cape!, 0.7) : y === 1 || y === 2 ? shade(look.cape!, 1.3) : [4, 11, 17].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 0.95) ? shade(look.cape!, 0.6) : [6, 13, 19].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 1.1) ? shade(look.cape!, 1.42) : player && x > 13 && x < 17 && y > 11 && y < 15 ? (x === 14 || y === 12 ? 0x5a6a48 : 0x6f8458) : look.cape!)), THREE.DoubleSide));
       this.root.add(this.cape.group);
     }
     if (kind === 'boss') {
@@ -719,7 +727,7 @@ export class CharacterView {
     const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.014;
-    blob.scale.setScalar(0.42 * bulk);
+    blob.scale.set(0.3 * bulk, 0.24 * bulk, 1);
     blob.renderOrder = 1;
     blob.name = 'blob';
     this.root.add(blob);
@@ -998,7 +1006,7 @@ export class CharacterView {
               [[-0.16, 0.096, 0.098, 0, -0.014], [-0.08, 0.108, 0.118, 0, -0.016], [0.01, 0.108, 0.122, 0, -0.014], [0.08, 0.104, 0.12, 0, -0.014], [0.122, 0.078, 0.096, 0, -0.02], [0.144, 0.028, 0.044, 0, -0.026]],
               { seg: 16, gap: [0.72, 0.82, 0.84, 0.74, 0.42, 0.05] },
             ),
-            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? shade(c, 1.3) : y >= 10 ? shade(c, 0.7) : x === 9 || x === 10 ? shade(c, 0.74) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.86) : c)), THREE.DoubleSide),
+            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? 0xe6dcb8 : y >= 10 ? shade(c, 0.7) : x === 9 || x === 10 ? shade(c, 0.74) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.86) : c)), THREE.DoubleSide),
           ),
         );
         // The hood's slack lies folded at the nape.

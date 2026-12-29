@@ -28,11 +28,11 @@ const FRAG = `
     float span = 0.96 - R0;
     float rc = R0 + span * uOpen;          // the closing ring
     float rb = R0 + span * uBand;          // outer edge of the answer window
-    float target = step(abs(r - R0), uLine * 0.8);
+    float target = step(abs(r - R0), uLine * 0.6);
     // The window is a light checker of dots (never hides the fighter inside the ring).
     vec2 cell = floor(gl_FragCoord.xy);
     float checker = mod(cell.x + cell.y, 2.0);
-    float band = step(R0 + 2.0 * uLine, r) * step(r, rb) * 0.16 * checker;
+    float band = step(R0 + 2.0 * uLine, r) * step(r, rb) * 0.1 * checker;
     bool inWindow = uOpen <= uBand;
     float ring = step(abs(r - rc), uLine * (inWindow ? 1.7 : 1.2));
     // Inside the window the hue stays (it says HOW to answer); the ring gets thicker instead.
