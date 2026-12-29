@@ -2070,3 +2070,114 @@ describe('리뷰 회귀 7 (카메라)', () => {
     expect(Math.abs(wrapPi(viewYawOf(cam)))).toBeLessThan(0.02);
   });
 });
+
+describe('움직임 회귀', () => {
+  const pos = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+
+  it('가만히 서 있어도 상체가 숨을 쉰다 (손·골반이 미세하게 움직이고, 발은 고정)', () => {
+    const w = soloWorld();
+    const sim = new Sim(w, 60);
+    sim.run(30);
+    let lo = Infinity;
+    let hi = -Infinity;
+    const foot = footWorld(sim.view(w.player).char, 'L');
+    let slip = 0;
+    sim.run(240, (f, v, pose) => {
+      if (!f.isPlayer) return;
+      lo = Math.min(lo, pose.handR.y);
+      hi = Math.max(hi, pose.handR.y);
+      slip = Math.max(slip, footWorld(v.char, 'L').distanceTo(foot));
+    });
+    expect(hi - lo).toBeGreaterThan(0.008);
+    expect(hi - lo).toBeLessThan(0.08);
+    expect(slip).toBeLessThan(0.01);
+  });
+
+  it('달릴 때 팔이 다리와 반대로 흔들린다', () => {
+    const w = soloWorld();
+    const sim = new Sim(w, 60);
+    sim.move = { x: 0, z: 1 };
+    sim.run(40);
+    let lo = Infinity;
+    let hi = -Infinity;
+    sim.run(60, (f, _v, pose) => {
+      if (!f.isPlayer) return;
+      lo = Math.min(lo, pose.handL.z);
+      hi = Math.max(hi, pose.handL.z);
+    });
+    expect(hi - lo).toBeGreaterThan(0.12);
+  });
+
+  it('구르기: 한가운데서 몸을 말아 낮게 지나간다 (판자처럼 서서 돌지 않음)', () => {
+    const w = soloWorld();
+    const sim = new Sim(w, 60);
+    sim.move = { x: 0, z: 1 };
+    sim.run(5);
+    sim.tap('dodge');
+    sim.run(3);
+    sim.tap('dodge');
+    let low = Infinity;
+    sim.run(40, (f, _v, pose) => {
+      if (f.isPlayer && f.act.kind === 'dodge') low = Math.min(low, pose.pelvis.y);
+    });
+    expect(low).toBeLessThan(0.6);
+  });
+
+  it('보통 처치: 시체는 누워 있고, 쓰러지는 방향은 맞아 밀려난 쪽이다', () => {
+    for (const hz of [60, 144]) {
+      const { w, e } = duelWorld('ronin', 2.0);
+      e.hp = 1;
+      const sim = new Sim(w, hz);
+      sim.run(2);
+      sim.tap('slash');
+      sim.run(hz * 5);
+      expect(e.act.kind).toBe('dead');
+      const c = sim.view(e).char as unknown as Record<string, THREE.Object3D>;
+      const head = pos(c.head);
+      const foot = footWorld(sim.view(e).char, 'L');
+      expect(head.y, `${hz}`).toBeLessThan(0.55);
+      // The blow came from −z, so the head ends up on the far side of the feet.
+      expect(head.z - foot.z, `${hz}`).toBeGreaterThan(0.6);
+    }
+  });
+
+  it('히트스톱은 실제 시간으로 흐른다 — 슬로모와 겹쳐도 길어지지 않는다', () => {
+    const { w } = duelWorld('ronin', 2.0);
+    const sim = new Sim(w, 60);
+    sim.run(5);
+    const frozen = (slow: number) => {
+      if (slow < 1) w.slowmo(slow, 5);
+      w.hitstop = 8;
+      let n = 0;
+      while (w.hitstop > 0 && n < 200) {
+        sim.frame();
+        n++;
+      }
+      return n;
+    };
+    const plain = frozen(1);
+    expect(Math.abs(frozen(0.2) - plain)).toBeLessThanOrEqual(1);
+  });
+
+  it('망토: 30·60·144Hz에서 발산하지 않고, 멈추면 다시 늘어진다', () => {
+    for (const hz of [30, 60, 144]) {
+      const w = soloWorld();
+      const sim = new Sim(w, hz);
+      sim.move = { x: 0, z: 1 };
+      sim.run(hz);
+      const cape = (sim.view(w.player).char as unknown as { cape: { ang: Float64Array } }).cape;
+      const run = cape.ang[0];
+      expect(run, `${hz} 달리기`).toBeGreaterThan(0.4);
+      sim.move = { x: 0, z: 0 };
+      sim.run(hz * 2);
+      expect(cape.ang[0], `${hz} 정지`).toBeLessThan(0.25);
+      for (const a of cape.ang) expect(Number.isFinite(a)).toBe(true);
+    }
+  });
+
+  it('연격은 앞발을 번갈아 내딛는다', () => {
+    const { strike: s1 } = __animTest.swingFor('ranger', getMove('r_s1'))!;
+    const { strike: s2 } = __animTest.swingFor('ranger', getMove('r_s2'))!;
+    expect((s1.step ?? 0) > 0 && (s2.step ?? 0) < 0).toBe(true);
+  });
+});

@@ -183,7 +183,7 @@ export class World {
     const f = new Fighter(this.nextId++, 'enemy', a, pos, yaw ?? this.player.yawTo(pos) + Math.PI, a.hp, a.posture, a.radius);
     f.yaw = yaw ?? Math.atan2(this.player.pos.x - pos.x, this.player.pos.z - pos.z);
     f.prevYaw = f.yaw;
-    f.size = archId === 'armored' ? 1.1 : archId === 'boss' ? 1.12 : archId === 'duelist' ? 0.96 : 1;
+    f.size = archId === 'armored' ? 1.14 : archId === 'boss' ? 1.25 : archId === 'duelist' ? 0.96 : 1;
     f.brain = makeBrain(this, f);
     this.fighters.push(f);
     return f;
@@ -264,18 +264,22 @@ export class World {
     for (const k in input.released) if (input.released[k as Button]) this.pending.released[k as Button] = true;
 
     // Time control
+    // Hit-stop is counted in real time and slow motion waits for it: a freeze is a short punch,
+    // never stretched into a hang by the slow-mo that belongs to the same blow.
+    const held = this.hitstop > 0;
     let ts = 1;
     for (const s of this.slowmos) {
+      if (held) break;
       s.left -= realDt;
       ts = Math.min(ts, s.scale);
     }
     this.slowmos = this.slowmos.filter((s) => s.left > 0);
     if (this.ps.focusing) {
-      ts = Math.min(ts, T.focusScale);
+      if (!held) ts = Math.min(ts, T.focusScale);
       this.ps.resolve = Math.max(0, this.ps.resolve - T.focusDrainPerSec * realDt);
       if (this.ps.resolve <= 0) this.ps.focusing = false;
     }
-    if (this.ps.dodgeAimSlowmo > 0 && this.player.act.kind === 'aim') {
+    if (this.ps.dodgeAimSlowmo > 0 && this.player.act.kind === 'aim' && !held) {
       ts = Math.min(ts, 0.4);
       this.ps.dodgeAimSlowmo -= realDt;
     }

@@ -467,7 +467,7 @@ body.kurosawa.cine .letterbox {
 
 #wave {
   position: absolute;
-  top: 12vh;
+  top: 4vh;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
@@ -478,9 +478,14 @@ body.kurosawa.cine .letterbox {
 #wave.on {
   opacity: 1;
 }
+#wave.wait {
+  opacity: 0;
+  transition-duration: 0.1s;
+}
 #wave .t {
   font-family: var(--brush);
-  font-size: clamp(44px, 7vw, 84px);
+  font-size: clamp(36px, 5vw, 60px);
+  line-height: 1.1;
 }
 #wave .s {
   font-size: 15px;
@@ -516,9 +521,11 @@ body.kurosawa.cine .letterbox {
 }
 #tip {
   position: absolute;
-  left: 28px;
-  top: 30vh;
-  max-width: min(380px, 80vw);
+  left: 50%;
+  bottom: 5vh;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, 44vw);
   padding: 10px 16px;
   background: var(--panel);
   border-left: 3px solid var(--gold);
@@ -529,6 +536,14 @@ body.kurosawa.cine .letterbox {
 }
 #tip.on {
   opacity: 1;
+}
+#tip.wait {
+  opacity: 0;
+  transition-duration: 0.1s;
+}
+.enemy-tag.ringing .nm,
+.enemy-tag.ringing .weak {
+  visibility: hidden;
 }
 body.cine #tip,
 body.cine #help,
@@ -612,6 +627,8 @@ body.cine .enemy-tag {
   display: flex;
 }
 .menu .box {
+  background: rgba(14, 11, 12, 0.88);
+  border: 1px solid var(--panel-line);
   text-align: center;
   padding: 24px 28px;
   max-width: min(760px, 92vw);
@@ -759,8 +776,9 @@ body.cine .enemy-tag {
 
 @media (max-width: 900px), (max-height: 500px) {
   #tip {
-    top: 22vh;
-    max-width: min(300px, 60vw);
+    bottom: auto;
+    top: 20vh;
+    max-width: min(420px, 76vw);
     font-size: 12px;
     padding: 8px 12px;
   }
@@ -768,7 +786,15 @@ body.cine .enemy-tag {
     font-size: 18px;
   }
   #wave .t {
-    font-size: 40px;
+    font-size: 32px;
+  }
+  #wave {
+    top: 13vh;
+    width: max-content;
+    max-width: 80vw;
+  }
+  #tip {
+    top: 28vh;
   }
 }
 @media (max-width: 720px) {
@@ -940,7 +966,37 @@ body.touch-ui .player-panel {
   width: min(240px, 40vw);
 }
 body.touch-ui #prompt {
-  bottom: 40vh;
+  bottom: 9vh;
+}
+body.touch-ui .player-panel .name-row,
+body.touch-ui #fps {
+  display: none;
+}
+/* Landscape phones: tips sit between the health bar and the buttons. */
+@media (orientation: landscape) {
+  body.touch-ui #tip {
+    top: auto;
+    bottom: 10px;
+    left: 46vw;
+    max-width: 30vw;
+  }
+}
+/* Portrait phones: health goes under the arrows, clear of the thumb cluster. */
+@media (orientation: portrait) {
+  body.touch-ui .t-row {
+    max-width: 48vw;
+  }
+  body.touch-ui .player-panel {
+    bottom: auto;
+    top: calc(68px + env(safe-area-inset-top, 0px));
+    width: 40vw;
+  }
+  body.touch-ui #wave {
+    top: 17vh;
+  }
+  body.touch-ui #prompt {
+    bottom: 22vh;
+  }
 }
 
 /* Timing-ring colour legend in the controls help. */

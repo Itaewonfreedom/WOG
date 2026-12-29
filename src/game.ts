@@ -33,6 +33,7 @@ interface View {
   trail: SwordTrail;
   trailL: SwordTrail | null;
   flash: number;
+  lastFlash: number;
   flashColor: number;
 }
 
@@ -221,7 +222,7 @@ export class Game {
     this.menus.hide();
     this.menus.showPractice(mode === 'practice');
     this.hud.setHelpVisible(true);
-    this.helpTimer = 30;
+    this.helpTimer = mode === 'practice' ? 30 : 9;
     this.sfx.startAmbience();
     this.hud.showTip('타이밍 링', '적이 공격하면 링이 조여든다. 링이 안쪽 원에 닿을 때 방패를 올리면 튕기기. 파란 링은 튕기기로만, 빨간 링은 흘리기(방패+회피)나 회피로 받아낸다.', 10);
   }
@@ -291,7 +292,9 @@ export class Game {
     const w = window.innerWidth;
     const h = window.innerHeight;
     // 도트 3D: fine dots on "high", chunkier (and cheaper) on "low".
-    this.pixel.resize(w, h, this.envQuality === 'high' ? 270 : 216);
+    // Portrait screens get more rows, so a fighter is drawn with as many dots as on a wide one.
+    const tall = Math.max(1, Math.min(1.7, (h / w) * 0.8));
+    this.pixel.resize(w, h, (this.envQuality === 'high' ? 270 : 216) * tall);
     this.cam.camera.aspect = this.pixel.width / this.pixel.height;
     this.cam.camera.updateProjectionMatrix();
     this.embers.setViewportHeight(this.pixel.height);
@@ -329,7 +332,12 @@ export class Game {
     if (this.state === 'play' && !this.debugHold) {
       this.cam.look2(lookDX, lookDY);
       w.update(dt, frame);
-      if (this.helpTimer > 0 && (this.helpTimer -= dt) <= 0) this.hud.setHelpVisible(false);
+      if (this.helpTimer > 0) {
+        // The control sheet leaves as soon as the fight begins (H brings it back).
+        const near = w.mode !== 'standoff' && w.enemies().some((e) => e.alive && e.arch?.id !== 'dummy' && e.distTo(w.player) < 6);
+        this.helpTimer = near ? 0 : this.helpTimer - dt;
+        if (this.helpTimer <= 0) this.hud.setHelpVisible(false);
+      }
     } else if (this.state === 'title') {
       w.update(dt, { ...frame, pressed: {}, released: {}, held: {} });
     }
@@ -405,7 +413,7 @@ export class Game {
     // Timing rings are placed with this frame's camera (rings of unseen attackers sit at the screen edge).
     this.cam.camera.updateMatrixWorld();
     this.timing.update(w, this.cam.camera, this.pixel.height, (id) => this.views.get(id)?.char.root.position ?? null);
-    if (this.state !== 'title') this.hud.update(w, this.cam.camera, window.innerWidth, window.innerHeight, dt);
+    if (this.state !== 'title') this.hud.update(w, this.cam.camera, window.innerWidth, window.innerHeight, dt, (id) => this.timing.active(id));
     this.pixel.render(this.scene, this.cam.camera);
   }
 
@@ -456,7 +464,7 @@ export class Game {
     const trailL = kind === 'duelist' ? new SwordTrail(0xd8d8d8) : null;
     this.scene.add(char.root, trail.mesh);
     if (trailL) this.scene.add(trailL.mesh);
-    v = { f, char, anim: new Animator(kind), trail, trailL, flash: 0, flashColor: 0xffffff };
+    v = { f, char, anim: new Animator(kind), trail, trailL, flash: 0, lastFlash: 0, flashColor: 0xffffff };
     this.views.set(f.id, v);
     return v;
   }
@@ -491,13 +499,15 @@ export class Game {
       v.char.applyPose(pose, f.speed, simDt);
       if (f.phase === 2) v.char.shatterArmor();
       // Hit flash
-      if (f.hitFlash > 0 && v.flash < 0.3) v.flash = 1;
-      v.flash = Math.max(0, v.flash - dt * 6);
+      // One short blink per blow — the body shows the rest.
+      if (f.hitFlash > v.lastFlash) v.flash = 1;
+      v.lastFlash = f.hitFlash;
+      v.flash = Math.max(0, v.flash - dt * 14);
       const broken = f.is('broken');
       const parry = !f.isPlayer && f.is('guard') && f.act.value === 1;
       if (broken) v.char.setFlash(0.25 + Math.sin(this.time * 14) * 0.15, 0xff2200);
       else if (parry && v.flash < 0.2) v.char.setFlash(0.14 + Math.sin(this.time * 9) * 0.08, 0x7fc4ff);
-      else v.char.setFlash(v.flash * 0.7, v.flashColor);
+      else v.char.setFlash(v.flash * 0.26, v.flashColor);
       v.char.setGlint(f.glint?.color ?? null, f.glint ? f.glint.t + alpha : 0);
       // Fire
       if (f.burning > 0 && simDt > 0 && Math.random() < 0.7) {
@@ -700,7 +710,8 @@ export class Game {
       return;
     }
     this.mist.emit(at, n, { color: 0x7a0a08, speed: big ? 5.5 : 3.2, size: big ? 0.09 : 0.06, life: 0.7, gravity: 9, drag: 0.8, up: 0.4, dir, spread: dir ? 0.35 : 1, alpha: 0.95 });
-    this.mist.emit(at, Math.ceil(n / 3), { color: 0x4a0606, speed: 0.8, size: big ? 0.45 : 0.28, life: 0.5, grow: 0.8, drag: 3, alpha: 0.45, dir, spread: 0.5 });
+    // A brighter core of drops right at the cut (no smoky cloud).
+    this.mist.emit(at, Math.ceil(n / 2), { color: 0xc01810, speed: big ? 3.4 : 2.2, size: big ? 0.075 : 0.05, life: 0.4, gravity: 7, drag: 1.4, up: 0.3, dir, spread: 0.5 });
     if (big || Math.random() < 0.35) this.decals.add(at.x + (dir?.x ?? 0) * 0.8, at.z + (dir?.z ?? 0) * 0.8, big ? 1.5 : 0.7 + Math.random() * 0.5);
   }
 

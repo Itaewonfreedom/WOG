@@ -36,17 +36,17 @@ export interface Environment {
 const C = {
   zenith: 0x1f1b48, skyUpper: 0x5e4585, horizon: 0xeea27c, sunGlow: 0xffbe6a, sunDisk: 0xfff3d2,
   cloudDark: 0x6e4c78, cloudLit: 0xffb27e,
-  sunLight: 0xffb26c, hemiSky: 0xe2b9ae, hemiGround: 0x3a3a1c, ambient: 0x6f68b0,
-  groundA: 0x7a7c34, groundB: 0xa89746, groundDark: 0x56612a, dirt: 0xa89066, field: 0xb89c52, litter: 0x8a2416,
-  grassRoot: 0x34421a, grassMid: 0x727a2f, grassTip: 0xd2b15e,
+  sunLight: 0xffcb98, hemiSky: 0xdcc6cc, hemiGround: 0x46503a, ambient: 0x8f8ac4,
+  groundA: 0x54784e, groundB: 0x6b8c56, groundDark: 0x3f6248, dirt: 0x9c8f78, field: 0xb89c52, litter: 0x8a2416,
+  grassRoot: 0x35593c, grassMid: 0x547c4a, grassTip: 0x93a85c,
   pampasRoot: 0x4c4c1c, pampasMid: 0xa08a3e, pampasTip: 0xd8b66c, plume: 0xd4b888,
   trunk: 0x3b2b24, stone: 0x8d877c, toriiRed: 0xb5341e, toriiBlack: 0x1c1614, lanternGlow: 0xffb45e, mote: 0xffa850,
   maple: [0xa61e1b, 0xc2321f, 0xd9542a, 0x8a1820, 0xe07a2e, 0xb8281c],
 } as const;
 
-const SUN_ELEV = THREE.MathUtils.degToRad(15);
+const SUN_ELEV = THREE.MathUtils.degToRad(30);
 const SUN_AZ = THREE.MathUtils.degToRad(-38);        // azimuth from +z toward +x
-const SUN_INTENSITY = 3.1;
+const SUN_INTENSITY = 2.5;
 const TORII_AZ = -0.42;                              // gate direction from arena centre
 const WIND_BASE = Math.PI + 0.33;                    // blowing mostly toward -x
 const SHADOW_HALF = 18;                              // shadow ortho box half-size (m)
@@ -601,10 +601,15 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
         return max(m * mix(0.45, 1.0, outer), (1.0 - smoothstep(2.0 + n, 3.6 + n, length(p))) * 0.4);
       }
       ` + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
-        vec2 p = vGWorld.xz;
+        // Pixel turf: the pattern is sampled on square tiles that double in size with distance (so
+        // they never get smaller than a dot) and the tones are cut into a few flat steps.
+        float gDist = length(vGWorld - cameraPosition);
+        float cell = 0.11 * exp2(max(0.0, floor(log2(gDist / 6.0))));
+        vec2 p = (floor(vGWorld.xz / cell) + 0.5) * cell;
         float n1 = wog_fbm(p * 0.06), n2 = wog_fbm(p * 0.33 + 7.0), n3 = wog_noise(p * 1.9);
+        n1 = floor(n1 * 7.0 + 0.5) / 7.0; n2 = floor(n2 * 7.0 + 0.5) / 7.0; n3 = floor(n3 * 4.0 + 0.5) / 4.0;
         vec3 gc = mix(uGA, uGB, smoothstep(0.3, 0.7, n1));
-        gc = mix(gc, uGDark, smoothstep(0.5, 0.78, n2) * 0.65) * (0.82 + 0.3 * n3);
+        gc = mix(gc, uGDark, smoothstep(0.5, 0.78, n2) * 0.55) * (0.93 + 0.12 * n3);
         float r = length(p);
         gc = mix(gc, uField * (0.7 + 0.25 * wog_noise(p * vec2(0.9, 0.25)) + 0.35 * n1), smoothstep(uArenaR + 1.0, uArenaR + 12.0, r) * 0.8);
         gc = mix(gc, uDirt * (0.82 + 0.3 * n3), pathMask(p, n2) * 0.85);

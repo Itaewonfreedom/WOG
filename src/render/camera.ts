@@ -34,7 +34,7 @@ const _f = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 /** 도트 3D framing: a raised three-quarter view … */
-export const COMBAT_PITCH = 0.38;
+export const COMBAT_PITCH = 0.27;
 /** … whose view sits off the ranger→enemy line, so both fighters (and the enemy's whole
  *  wind-up) are seen side by side instead of the enemy hiding behind the ranger. */
 const DUEL_YAW_OFFSET = 0.55;
@@ -55,7 +55,7 @@ export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   yaw = 0;
   pitch = COMBAT_PITCH;
-  private dist = 5.9;
+  private dist = 4.7;
   private wasAiming = false;
   private aimLevel = 0;
   /** Where the camera looks from (the control heading `yaw` plus duel framing / catch-up). */
@@ -182,7 +182,7 @@ export class CameraRig {
     this.yaw = this.viewYaw = this.lastYaw = yaw;
     // Start on the ranger instead of flying in from where the last game ended.
     if (player) this.target.copy(player).setY(player.y + 1.45);
-    this.dist = 5.9;
+    this.dist = 4.7;
     this.aimBlend = 0;
     this.aimGrace = 0;
     this.trauma = 0;
@@ -286,7 +286,7 @@ export class CameraRig {
     } else if (!holdView && this.sinceManual > 2) this.pitch += (COMBAT_PITCH - this.pitch) * approach(1.5, dt);
 
     this.aimBlend += ((opts.aiming ? 1 : 0) - this.aimBlend) * approach(12, dt);
-    const wantDist = 5.7 + Math.min(2.4, opts.crowd * 0.5) - (opts.slowmo ? 0.6 : 0);
+    const wantDist = 4.6 + Math.min(1.5, Math.max(0, opts.crowd - 1) * 0.5) - (opts.slowmo ? 0.4 : 0);
     this.dist += (wantDist - this.dist) * approach(2.5, dt);
 
     // Follow framing.
@@ -303,7 +303,7 @@ export class CameraRig {
     this.pos.copy(eye);
     // Look a little past the ranger so the fight ahead sits mid-screen.
     this.look.copy(this.target).addScaledVector(r, shoulder).addScaledVector(f, 4);
-    this.look.y -= (1 - aimK) * 0.5;
+    this.look.y -= (1 - aimK) * 0.3;
 
     // Cinematic override: the framing axis is fixed when the shot starts, the subjects are
     // followed live, and the view drifts to the contact point around the blow.

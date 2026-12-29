@@ -232,7 +232,8 @@ export class Hud {
     setTimeout(() => d.remove(), 1300);
   }
 
-  update(world: World, cam: THREE.Camera, w: number, h: number, dt: number): void {
+  /** `ringOn(id?)`: a timing ring is showing (for that fighter / for anyone). */
+  update(world: World, cam: THREE.Camera, w: number, h: number, dt: number, ringOn: (id?: number) => boolean = () => false): void {
     this.time += dt;
     this.fpsAcc += dt;
     this.fpsN++;
@@ -285,6 +286,8 @@ export class Hud {
       tag.hp.style.width = `${(f.hp / f.maxHp) * 100}%`;
       tag.po.style.width = `${(f.posture / f.maxPosture) * 100}%`;
       tag.root.classList.toggle('broken', f.is('broken'));
+      // While its ring closes, nothing but the ring and the bars may speak for this enemy.
+      tag.root.classList.toggle('ringing', ringOn(f.id));
       tag.root.classList.toggle('target', ps.softTarget === f.id || ps.lockTarget === f.id);
       tag.glint.className = `glint-mark ${f.glint ? f.glint.color : ''}`;
       const weak = currentWeakness(f);
@@ -335,10 +338,14 @@ export class Hud {
     this.flash *= Math.pow(0.02, dt);
     this.flashEl.style.opacity = `${Math.min(0.85, this.flash)}`;
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
-    const low = p.alive && p.hp < p.maxHp * 0.3 ? 0.35 + Math.sin(this.time * 5) * 0.1 : 0;
+    const low = p.alive && p.hp < p.maxHp * 0.3 ? 0.62 + Math.sin(this.time * 5) * 0.14 : 0;
     this.vignetteEl.style.opacity = `${Math.max(low, this.hurt)}`;
     if (this.waveTimer > 0 && (this.waveTimer -= dt) <= 0) this.waveEl.classList.remove('on');
-    if (this.tipTimer > 0 && (this.tipTimer -= dt) <= 0) this.tipEl.classList.remove('on');
+    // Tips step aside (and wait) while a blow is coming.
+    const busy = ringOn();
+    this.tipEl.classList.toggle('wait', busy);
+    this.waveEl.classList.toggle('wait', busy);
+    if (!busy && this.tipTimer > 0 && (this.tipTimer -= dt) <= 0) this.tipEl.classList.remove('on');
   }
 
   private makeTag(f: Fighter): Tag {

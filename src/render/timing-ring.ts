@@ -7,8 +7,8 @@ import { T } from '../core/tuning';
  *  latency + the tick it takes an input to reach the simulation) still lands inside the window. */
 const VISUAL_LEAD = 2;
 /** World radius of a fully open ring / of the target circle (metres at size 1). */
-const R_MAX = 1.75;
-const R_TARGET = 0.36; // fraction of R_MAX
+const R_MAX = 1.2;
+const R_TARGET = 0.4; // fraction of R_MAX
 
 /** Screen-edge placement of rings whose attacker is out of view (NDC limits, depth in metres). */
 const EDGE_X = 0.86;
@@ -32,12 +32,12 @@ const FRAG = `
     // The window is a light checker of dots (never hides the fighter inside the ring).
     vec2 cell = floor(gl_FragCoord.xy);
     float checker = mod(cell.x + cell.y, 2.0);
-    float band = step(R0, r) * step(r, rb) * 0.42 * checker;
-    float ring = step(abs(r - rc), uLine * 1.4);
+    float band = step(R0, r) * step(r, rb) * 0.3 * checker;
     bool inWindow = uOpen <= uBand;
+    float ring = step(abs(r - rc), uLine * (inWindow ? 1.7 : 1.2));
+    // Inside the window the hue stays (it says HOW to answer); the ring gets thicker instead.
     vec3 col = uColor;
-    if (ring > 0.5) col = uOpen <= uIssen ? vec3(1.0, 0.82, 0.25) : inWindow ? mix(uColor, vec3(1.0), 0.65) : uColor;
-    else if (target > 0.5 && inWindow) col = mix(uColor, vec3(1.0), 0.5);
+    if (ring > 0.5) col = uOpen <= uIssen ? vec3(1.0, 0.82, 0.25) : inWindow ? mix(uColor, vec3(1.0), 0.2) : uColor;
     float a = max(max(target * 0.85, band), ring);
     if (a <= 0.0) discard;
     gl_FragColor = vec4(col, a * uAlpha);
@@ -59,6 +59,8 @@ export class TimingRings {
   private readonly geo = new THREE.PlaneGeometry(2, 2);
   private readonly items = new Map<number, Item>();
   private readonly tg = {} as Telegraph;
+  /** The attacker whose blow lands first (-1: nobody is attacking). */
+  firstId = -1;
   private readonly pos = new THREE.Vector3();
   private readonly inv = new THREE.Matrix4();
 
@@ -90,6 +92,16 @@ export class TimingRings {
   update(w: World, camera: THREE.PerspectiveCamera, frameHeight: number, rootOf: (id: number) => THREE.Vector3 | null): void {
     for (const it of this.items.values()) it.used = false;
     const p11 = camera.projectionMatrix.elements[5];
+    // The blow that lands first owns the full-size ring; later ones wait as a smaller, fainter one.
+    this.firstId = -1;
+    let soonest = Infinity;
+    for (const f of w.fighters) {
+      const tg = attackTelegraph(w, f, w.alpha - 1, this.tg);
+      if (tg && tg.left < soonest) {
+        soonest = tg.left;
+        this.firstId = f.id;
+      }
+    }
     for (const f of w.fighters) {
       // Same clock as the poses: the frame shows tick − 1 + alpha.
       const tg = attackTelegraph(w, f, w.alpha - 1, this.tg);
@@ -98,7 +110,8 @@ export class TimingRings {
       if (!root) continue;
       const it = this.item(f.id);
       it.used = true;
-      let size = R_MAX * f.size;
+      const first = f.id === this.firstId;
+      let size = R_MAX * f.size * (first ? 1 : 0.6);
       it.mesh.visible = true;
       it.mesh.position.set(root.x, 1.05 * f.size, root.z);
       // An attacker outside the view: its ring slides to the screen edge on that side (smaller),
@@ -138,7 +151,7 @@ export class TimingRings {
       u.uIssen.value = Math.max(0, tg.issenBand - VISUAL_LEAD / lead);
       (u.uColor.value as THREE.Color).copy(COLORS[tg.grade]);
       // Fade in over the first few ticks the ring exists.
-      u.uAlpha.value = Math.min(1, (lead - tg.left) / 4 + 0.35);
+      u.uAlpha.value = Math.min(1, (lead - tg.left) / 4 + 0.35) * (first ? 1 : 0.6);
       const dist = this.pos.copy(it.mesh.position).sub(camera.position).length();
       const dot = (2 * dist) / (p11 * frameHeight);
       u.uLine.value = Math.min(0.08, (1.5 * dot) / 2 / size);
@@ -154,7 +167,13 @@ export class TimingRings {
     }
   }
 
+  /** Is a ring showing for this fighter (or, without an id, for anyone)? */
+  active(id?: number): boolean {
+    return id === undefined ? this.firstId >= 0 : !!this.items.get(id)?.used;
+  }
+
   clear(): void {
+    this.firstId = -1;
     for (const it of this.items.values()) {
       this.group.remove(it.mesh);
       it.mat.dispose();

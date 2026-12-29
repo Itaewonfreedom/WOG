@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ArchetypeId } from '../core/types';
 import type { Pose } from './pose';
+import { Cape } from './cape';
 import { addOutline, boneGeo, box, flareGeo, pixelTex, toonMat } from './voxel';
 
 export type CharKind = 'player' | ArchetypeId;
@@ -24,13 +25,13 @@ interface Look {
 
 const LOOKS: Record<CharKind, Look> = {
   player: { skin: 0xe2b088, cloth: 0x3f8a5c, cloth2: 0x7a5a3c, trim: 0xc8402f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x2f6a48, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
-  ronin: { skin: 0xd9a47e, cloth: 0x4d6aa8, cloth2: 0x77726c, trim: 0xe6dcc0, metal: 0xe6ecf2, hat: 'jingasa', skirt: 'hakama', cape: null, armor: false, weapon: 'katana', offhand: 'none', bulk: 1 },
-  shield: { skin: 0xd9a47e, cloth: 0x9a6a40, cloth2: 0x57524c, trim: 0xb23a2e, metal: 0xd8dee5, hat: 'jingasaDark', skirt: 'armor', cape: null, armor: true, weapon: 'shortyari', offhand: 'tate', bulk: 1.08 },
-  spear: { skin: 0xd9a47e, cloth: 0x3f7f96, cloth2: 0x57524c, trim: 0xe0cf9c, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
-  armored: { skin: 0xc79672, cloth: 0x3d3f52, cloth2: 0x2a2a36, trim: 0xd9a93f, metal: 0xeef2f6, hat: 'kabuto', skirt: 'armor', cape: null, armor: true, weapon: 'nodachi', offhand: 'none', bulk: 1.18 },
-  duelist: { skin: 0xd9a47e, cloth: 0x34303f, cloth2: 0x45404f, trim: 0xc02a3c, metal: 0xe6ecf2, hat: 'mask', skirt: 'none', cape: null, armor: false, weapon: 'wakizashi', offhand: 'wakizashi', bulk: 0.92 },
-  archer: { skin: 0xd9a47e, cloth: 0x8a9050, cloth2: 0x6a6048, trim: 0xf0e6cc, metal: 0xe6ecf2, hat: 'band', skirt: 'hakama', cape: null, armor: false, weapon: 'knife', offhand: 'yumi', bulk: 0.98 },
-  boss: { skin: 0xc79672, cloth: 0xb02a2a, cloth2: 0x3a2226, trim: 0xf0c050, metal: 0xf4f6fa, hat: 'kabutoBoss', skirt: 'armor', cape: 0x5a1218, armor: true, weapon: 'katana', offhand: 'none', bulk: 1.15 },
+  ronin: { skin: 0xd9a47e, cloth: 0x4a78c4, cloth2: 0x9a948c, trim: 0xf2e8cc, metal: 0xe6ecf2, hat: 'jingasa', skirt: 'hakama', cape: null, armor: false, weapon: 'katana', offhand: 'none', bulk: 1 },
+  shield: { skin: 0xd9a47e, cloth: 0xb07c4a, cloth2: 0x74685c, trim: 0xb23a2e, metal: 0xd8dee5, hat: 'jingasaDark', skirt: 'armor', cape: null, armor: true, weapon: 'shortyari', offhand: 'tate', bulk: 1.08 },
+  spear: { skin: 0xd9a47e, cloth: 0x36a0a8, cloth2: 0x7c7266, trim: 0xe0cf9c, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
+  armored: { skin: 0xc79672, cloth: 0x4c5070, cloth2: 0x3a3a4e, trim: 0xd9a93f, metal: 0xeef2f6, hat: 'kabuto', skirt: 'armor', cape: null, armor: true, weapon: 'nodachi', offhand: 'none', bulk: 1.18 },
+  duelist: { skin: 0xd9a47e, cloth: 0x4a4266, cloth2: 0x5c5478, trim: 0xe0304a, metal: 0xe6ecf2, hat: 'mask', skirt: 'none', cape: null, armor: false, weapon: 'wakizashi', offhand: 'wakizashi', bulk: 0.92 },
+  archer: { skin: 0xd9a47e, cloth: 0xe4dcc0, cloth2: 0x8c7c5c, trim: 0xf0e6cc, metal: 0xe6ecf2, hat: 'band', skirt: 'hakama', cape: null, armor: false, weapon: 'knife', offhand: 'yumi', bulk: 0.98 },
+  boss: { skin: 0xc79672, cloth: 0xc83030, cloth2: 0x4c2c34, trim: 0xf0c050, metal: 0xf4f6fa, hat: 'kabutoBoss', skirt: 'armor', cape: 0x5a1218, armor: true, weapon: 'katana', offhand: 'none', bulk: 1.15 },
   dummy: { skin: 0xd8b878, cloth: 0xc8a468, cloth2: 0x9a7848, trim: 0x7a5632, metal: 0x888888, hat: 'straw', skirt: 'none', cape: null, armor: false, weapon: 'none', offhand: 'none', bulk: 1.05 },
 };
 
@@ -60,6 +61,8 @@ class Limb {
 const STEEL_GLOW = 0x4a5564;
 const steelMat = (c: number) => toonMat(c, { emissive: STEEL_GLOW });
 
+const BLOB_GEO = new THREE.CircleGeometry(1, 14);
+const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x1a2030, transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const Z = new THREE.Vector3(0, 0, 1);
 const ARM = 0.58;
 /** Fastest an elbow / knee bend plane may turn (rad/s). */
@@ -388,7 +391,7 @@ export class CharacterView {
   private readonly footRMesh: THREE.Mesh;
   private readonly footLMesh: THREE.Mesh;
   private readonly skirt: THREE.Mesh | null = null;
-  private readonly cape: THREE.Mesh | null = null;
+  private readonly cape: Cape | null = null;
   private readonly shoulderPads: THREE.Mesh[] = [];
   private readonly chestPlate: THREE.Mesh | null = null;
   readonly weapon: THREE.Group;
@@ -407,8 +410,6 @@ export class CharacterView {
   readonly glintSprite: THREE.Sprite;
   shieldOpen = 0;
   private armorBroken = false;
-  /** Cape swing state. */
-  private capeLift = 0;
   /** Two-handed weapons: left-hand offset along the blade from the right hand (null = one-handed). */
   private readonly grip: number | null;
   /** Temporally smoothed IK bend planes (no elbow / knee flips). */
@@ -476,8 +477,8 @@ export class CharacterView {
     this.lArmR = new Limb(0.1 * bulk, foreMat);
     this.uArmL = new Limb(0.115 * bulk, armTopMat);
     this.lArmL = new Limb(0.1 * bulk, foreMat);
-    const legMat = kind === 'player' ? m(0x8a6e4e) : cloth2;
-    const bootMat = kind === 'player' || look.armor ? m(0x3a2e28) : legMat;
+    const legMat = kind === 'player' ? m(0xa88a62) : cloth2;
+    const bootMat = kind === 'player' || look.armor ? m(0x6e4c36) : legMat;
     this.thighR = new Limb(0.145 * bulk, legMat);
     this.shinR = new Limb(0.125 * bulk, bootMat);
     this.thighL = new Limb(0.145 * bulk, legMat);
@@ -495,7 +496,7 @@ export class CharacterView {
     this.handLMesh = box(0.1, 0.1, 0.1, handMat);
     const footGeo = new THREE.BoxGeometry(0.12, 0.08, 0.25);
     footGeo.translate(0, 0.04, 0.04);
-    const footMat = m(kind === 'dummy' ? look.cloth2 : 0x33292a);
+    const footMat = m(kind === 'dummy' ? look.cloth2 : 0x54403a);
     const foot = () => {
       const f = new THREE.Mesh(footGeo, footMat);
       f.castShadow = true;
@@ -527,12 +528,8 @@ export class CharacterView {
       this.root.add(mesh);
     }
     if (look.cape !== null) {
-      const geo = new THREE.BoxGeometry(0.46 * bulk, 0.92, 0.035);
-      geo.translate(0, -0.46, 0);
-      this.cape = new THREE.Mesh(geo, m(look.cape));
-      this.cape.castShadow = true;
-      addOutline(this.cape);
-      this.root.add(this.cape);
+      this.cape = new Cape(0.46 * bulk, 0.92, m(look.cape));
+      this.root.add(this.cape.group);
     }
     if (look.armor) {
       for (let i = 0; i < 2; i++) {
@@ -546,6 +543,15 @@ export class CharacterView {
       this.chestPlate = box(0.37 * bulk, 0.32, 0.07, laced);
       this.root.add(this.chestPlate);
     }
+
+    // Contact shadow: a soft-edged dark patch that ties the feet to the ground in any light.
+    const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.014;
+    blob.scale.setScalar(0.5 * bulk);
+    blob.renderOrder = 1;
+    blob.name = 'blob';
+    this.root.add(blob);
 
     const wb = buildWeapon(look.weapon, look);
     this.weapon = wb.group;
@@ -672,7 +678,7 @@ export class CharacterView {
   }
 
   /** Solve IK and place every part for `pose`. `dt` is simulation time (0 during hit-stop / pause). */
-  applyPose(p: Pose, speed: number, dt: number): void {
+  applyPose(p: Pose, _speed: number, dt: number): void {
     const bulk = this.look.bulk;
     const pelvis = p.pelvis;
     const hipQ = S.hipQ.setFromAxisAngle(Y, p.pelvisYaw);
@@ -769,9 +775,9 @@ export class CharacterView {
       this.skirt.quaternion.copy(hipQ).multiply(S.q.setFromEuler(S.e.set(stride * 0.4, 0, 0)));
     }
     if (this.cape) {
-      this.capeLift += (Math.min(1, speed / 6) - this.capeLift) * (1 - Math.exp(-dt * 5));
-      this.cape.position.set(0, 0.47, -0.13 * bulk).applyQuaternion(chestQ).add(pel);
-      this.cape.quaternion.copy(chestQ).multiply(S.q.setFromEuler(S.e.set(0.12 + this.capeLift * 0.9 - p.lean * 0.5, 0, 0)));
+      const tumble = Math.min(1, Math.max(Math.abs(Math.sin(p.bodyPitch / 2)), Math.abs(Math.sin(p.bodyRoll / 2))) * 4);
+      S.tmp.set(0, 0.47, -0.13 * bulk).applyQuaternion(chestQ).add(pel);
+      this.cape.update(S.tmp, chestQ, p.pelvisYaw + p.torsoYaw, this.root, tumble, dt);
     }
     if (this.chestPlate) {
       this.chestPlate.position.set(0, 0.3, 0.1 * bulk).applyQuaternion(chestQ).add(pel);
@@ -914,7 +920,7 @@ export class CharacterView {
   dispose(): void {
     this.root.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.geometry.dispose();
+      if (mesh.isMesh && mesh.geometry !== BLOB_GEO) mesh.geometry.dispose();
     });
     for (const m of this.mats) m.dispose();
     for (const t of this.textures) t.dispose();

@@ -25,7 +25,7 @@ export class PixelPipeline {
       depthBuffer: true,
     });
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { tScene: { value: this.rt.texture }, levels: { value: 20 }, dither: { value: 1 } },
+      uniforms: { tScene: { value: this.rt.texture }, levels: { value: 26 }, dither: { value: 0.6 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `
         uniform sampler2D tScene; uniform float levels; uniform float dither; varying vec2 vUv;

@@ -292,7 +292,7 @@ export class Sparks {
   }
 }
 
-// ── Soft particles (dust, blood mist, embers, petals) ───────────────────────
+// ── Dot particles (dust, blood mist, embers, petals) ───────────────────────
 interface Puff {
   p: THREE.Vector3;
   v: THREE.Vector3;
@@ -331,7 +331,13 @@ export class Puffs {
       vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA; uniform float scale;
         void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * scale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vC; varying float vA;
-        void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); if (r > 0.5) discard; float a = vA * smoothstep(0.5, 0.15, r); gl_FragColor = vec4(vC, a); }`,
+        void main(){ vec2 d = gl_PointCoord - 0.5; vec2 q = abs(d);
+          // A chunky dot with clipped corners; it thins out by dither instead of blurring.
+          if (max(q.x, q.y) > 0.5 || q.x + q.y > 0.78) discard;
+          vec2 c = mod(floor(gl_FragCoord.xy), 2.0);
+          float th = (c.x + 2.0 * abs(c.x - c.y) + 0.5) / 4.0;
+          if (vA < th) discard;
+          gl_FragColor = vec4(vC * (d.y < 0.0 ? 1.12 : 0.86), 1.0); }`,
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,

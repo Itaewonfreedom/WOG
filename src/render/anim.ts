@@ -56,14 +56,14 @@ const RANGER: Record<string, Swing> = {
     follow: { hand: [0.2, 1.55, 0.32], blade: [0.55, 0.85, -0.1], edge: [0, 0, 1], torso: 0.5, lean: 0.05, lhand: [0.3, 1.05, -0.05], step: 0.3 },
   },
   r_s2: {
-    windup: { hand: [0.12, 1.62, 0.2], blade: [0.45, 0.85, -0.3], edge: [0, 0, 1], torso: 0.5, lean: -0.05, lhand: [0.32, 1.05, 0.0], step: 0.15 },
-    strike: { hand: [-0.1, 1.15, 0.52], blade: [-0.5, -0.1, 1], edge: [0, 1, 0.2], torso: 0, lean: 0.2, step: 0.35, pelvisY: 0.84 },
-    follow: { hand: [-0.38, 0.92, 0.18], blade: [-0.7, -0.65, 0.1], edge: [0, 1, 0], torso: -0.55, lean: 0.25, pelvisY: 0.84, lhand: [0.22, 1.2, 0.35], step: 0.35 },
+    windup: { hand: [0.12, 1.62, 0.2], blade: [0.45, 0.85, -0.3], edge: [0, 0, 1], torso: 0.5, lean: -0.05, lhand: [0.32, 1.05, 0.0], step: -0.02 },
+    strike: { hand: [-0.1, 1.15, 0.52], blade: [-0.5, -0.1, 1], edge: [0, 1, 0.2], torso: 0, lean: 0.2, step: -0.5, pelvisY: 0.84 },
+    follow: { hand: [-0.38, 0.92, 0.18], blade: [-0.7, -0.65, 0.1], edge: [0, 1, 0], torso: -0.55, lean: 0.25, pelvisY: 0.84, lhand: [0.22, 1.2, 0.35], step: -0.5 },
   },
   r_s3: {
-    windup: { hand: [-0.5, 1.18, -0.05], blade: [-0.85, 0.05, -0.45], edge: [0, 1, 0], torso: -0.8, lhand: [0.25, 1.2, 0.35], step: 0.2, pelvisY: 0.86 },
-    strike: { hand: [-0.05, 1.18, 0.55], blade: [0.2, 0, 1], edge: [0, 1, 0], torso: 0, lean: 0.15, step: 0.35, pelvisY: 0.84 },
-    follow: { hand: [0.4, 1.2, 0.25], blade: [0.95, 0.05, -0.2], edge: [0, 1, 0], torso: 0.85, lhand: [0.35, 1.0, -0.15], step: 0.35, pelvisY: 0.84 },
+    windup: { hand: [-0.5, 1.18, -0.05], blade: [-0.85, 0.05, -0.45], edge: [0, 1, 0], torso: -0.8, lhand: [0.25, 1.2, 0.35], step: -0.2, pelvisY: 0.86 },
+    strike: { hand: [-0.05, 1.18, 0.55], blade: [0.2, 0, 1], edge: [0, 1, 0], torso: 0, lean: 0.15, step: 0.4, pelvisY: 0.84 },
+    follow: { hand: [0.4, 1.2, 0.25], blade: [0.95, 0.05, -0.2], edge: [0, 1, 0], torso: 0.85, lhand: [0.35, 1.0, -0.15], step: 0.4, pelvisY: 0.84 },
   },
   r_s4: {
     windup: { hand: [-0.5, 1.2, -0.1], blade: [-0.9, 0.05, -0.4], edge: [0, 1, 0], torso: -0.3, lhand: [0.3, 1.2, 0.2], pelvisY: 0.82, step: 0.2 },
@@ -76,12 +76,12 @@ const RANGER: Record<string, Swing> = {
     follow: { hand: [-0.06, 1.24, 0.56], blade: [0.02, 0.02, 1], edge: [0, 1, 0], torso: 0.15, lean: 0.25, step: 0.42, pelvisY: 0.84, lhand: [0.28, 1.08, 0.05] },
   },
   r_t2: {
-    windup: { hand: [-0.2, 1.2, 0.0], blade: [0.04, 0.02, 1], edge: [0, 1, 0], torso: -0.25, lhand: [0.24, 1.2, 0.35], pelvisY: 0.86, step: 0.3 },
-    strike: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.25, step: 0.45, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
-    follow: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.25, step: 0.45, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
+    windup: { hand: [-0.2, 1.2, 0.0], blade: [0.04, 0.02, 1], edge: [0, 1, 0], torso: -0.25, lhand: [0.24, 1.2, 0.35], pelvisY: 0.86, step: 0.05 },
+    strike: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.25, step: -0.6, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
+    follow: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.25, step: -0.6, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
   },
   r_t3: {
-    windup: { hand: [-0.3, 1.1, -0.2], blade: [0, 0.05, 1], edge: [0, 1, 0], torso: -0.55, lean: -0.05, lhand: [0.22, 1.25, 0.38], pelvisY: 0.84, step: 0.2 },
+    windup: { hand: [-0.3, 1.1, -0.2], blade: [0, 0.05, 1], edge: [0, 1, 0], torso: -0.55, lean: -0.05, lhand: [0.22, 1.25, 0.38], pelvisY: 0.84, step: -0.15 },
     strike: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.25, lean: 0.35, step: 0.62, pelvisY: 0.76, lhand: [0.3, 1.05, -0.1] },
     follow: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.25, lean: 0.35, step: 0.62, pelvisY: 0.76, lhand: [0.3, 1.05, -0.1] },
   },
@@ -211,6 +211,16 @@ const ARCHER_KNIFE: Swing = {
   follow: { hand: [0.25, 1.0, 0.3], blade: [0.8, -0.3, 0.2], torso: 0.4, lean: 0.2, step: 0.3 },
 };
 
+/** The hips drive the cut: a third of every authored torso turn comes from the pelvis (the feet
+ *  pivot with it), the rest from the waist. */
+for (const table of [RANGER, KATANA, SPEAR, SHIELD, DUAL, { knife: ARCHER_KNIFE }] as Record<string, Swing>[])
+  for (const sw of Object.values(table))
+    for (const k of [sw.windup, sw.strike, sw.follow])
+      if (k.torso !== undefined && k.pelvisYaw === undefined) {
+        k.pelvisYaw = k.torso * 0.34;
+        k.torso *= 0.66;
+      }
+
 function swingFor(fam: Family, m: MoveDef): Swing | null {
   if (fam === 'ranger') return RANGER[m.id] ?? null;
   const id = m.id;
@@ -275,7 +285,7 @@ function profileFor(m: MoveDef): Profile {
 
 // ── Static keys (hoisted so poses can be cached and nothing is allocated per frame) ──
 const K = {
-  guardRanger: { hand: [-0.3, 1.02, 0.08], blade: [0.1, 0.7, 0.7], lhand: [0.1, 1.32, 0.42], lblade: [0.05, 0.08, 1], torso: 0.1, lean: 0.1, pelvisY: 0.86, step: 0.12 } as Key,
+  guardRanger: { hand: [-0.3, 1.02, 0.08], blade: [0.1, 0.7, 0.7], lhand: [0.03, 1.34, 0.5], lblade: [0.02, 0.1, 1], torso: -0.3, lean: 0.14, pelvisY: 0.82, step: 0.2, headPitch: 0.12, head: 0.2 } as Key,
   parryKatana: { hand: [-0.16, 1.5, 0.3], blade: [0.3, 0.12, 1], edge: [0, 1, 0], torso: -0.25, lean: 0.08, pelvisY: 0.84, step: 0.25, head: 0.2 } as Key,
   guardKatana: { hand: [-0.12, 1.32, 0.38], blade: [0.95, 0.35, 0.15], edge: [0, 1, 0], lean: -0.05, pelvisY: 0.86, step: 0.1 } as Key,
   deflectUp: { hand: [-0.3, 1.05, 0.1], blade: [0.1, 0.6, 0.7], lhand: [0.22, 1.42, 0.52], lblade: [0.55, 0.35, 1], torso: -0.15, lean: -0.02, pelvisY: 0.86, step: 0.15 } as Key,
@@ -362,6 +372,10 @@ function finisherKeys(kind: 'slash' | 'thrust' | 'flow'): TrackKey[] {
 const _k1 = basePose();
 const _k2 = basePose();
 const _k3 = basePose();
+const _k4 = basePose();
+/** Ordinary death: ticks reeling back, then ticks until the body is down. */
+const DEATH_REEL = 9;
+const DEATH_FALL = 38;
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _vel = new THREE.Vector3();
@@ -453,6 +467,11 @@ export class Animator {
   private readonly appr = { move: null as MoveDef | null, t: 0, serial: -1 };
   private approachOn = false;
   private aimSink = 0;
+  /** Smoothed ground velocity (world): what the torso's lean lags behind. */
+  private lagX = 0;
+  private lagZ = 0;
+  private lifeT = 0;
+  private lifeK = 1;
   private bobK = 1;
   /** Direction of the performer in the victim's frame, latched at contact (the fall never re-aims). */
   private perfX = 0;
@@ -674,9 +693,18 @@ export class Animator {
       clonePose(this.from, this.corpse);
       this.deadClock = 0;
       // The body falls the way the killing blow pushed it (forward for burns / unknown causes).
+      // (the core's knock-back is known at once; the hit event may only reach us a frame later).
+      const kl = Math.hypot(f.kb.x, f.kb.z);
       const h = this.hit && this.hitAge < 0.5 ? this.hit : null;
-      this.fallX = h ? h.px : 0;
-      this.fallZ = h ? h.pz : 1;
+      if (kl > 1) {
+        const c = Math.cos(f.yaw);
+        const sn = Math.sin(f.yaw);
+        this.fallX = (f.kb.x * c - f.kb.z * sn) / kl;
+        this.fallZ = (f.kb.x * sn + f.kb.z * c) / kl;
+      } else {
+        this.fallX = h ? h.px : 0;
+        this.fallZ = h ? h.pz : 1;
+      }
     }
     // A spin that just finished: keep the root heading continuous (bodyYaw wraps to ~0).
     this.animPose.bodyYaw = this.from.bodyYaw;
@@ -696,8 +724,15 @@ export class Animator {
     // when there is time to coil; otherwise the release starts from the windup itself.
     const coil = _k3;
     if (tl.release - tl.windupEnd >= 1) {
-      lerpPose(strike, wind, 1.06, coil);
-      coil.torsoYaw = wind.torsoYaw + (wind.torsoYaw - strike.torsoYaw) * 0.08;
+      // Long wind-ups (enemies) keep loading until the release: the body sinks onto the rear leg,
+      // leans away and the blade creeps further back, so the whole figure counts down.
+      const load = clamp01((tl.release - tl.windupEnd - 2) / 5);
+      lerpPose(strike, wind, 1.06 + 0.1 * load, coil);
+      coil.torsoYaw = wind.torsoYaw + (wind.torsoYaw - strike.torsoYaw) * (0.08 + 0.12 * load);
+      coil.pelvis.z -= 0.09 * load;
+      coil.pelvis.y = wind.pelvis.y - 0.07 * load;
+      coil.lean = wind.lean - 0.1 * load;
+      coil.headPitch += 0.08 * load;
     } else clonePose(wind, coil);
 
     if (t < tl.windupEnd) {
@@ -761,11 +796,11 @@ export class Animator {
         const tl = swingTl(m);
         this.attackPose(sw, m, tl, t, this.entry, out);
         // Fumikomi: the lead foot lifts and stamps down on the contact tick.
-        if (!this.stepPlanned && !m.projectile && !m.feint && m.id !== 'du_leap' && m.id !== 'r_s4' && (a.lunge ?? 0) > 0.3) {
+        if (!this.stepPlanned && !m.projectile && !m.feint && m.id !== 'du_leap' && m.id !== 'r_s4' && ((a.lunge ?? 0) > 0.3 || f.isPlayer)) {
           const lead = Math.min(tl.contact - 1, m.heavy || m.finale ? 12 : 9);
           if (t >= tl.contact - lead) {
             this.stepPlanned = true;
-            this.planter.planStep(0, (tl.contact - t) / 60, 0.07);
+            this.planter.planStep((sw.strike.step ?? 0) < 0 ? 1 : 0, (tl.contact - t) / 60, f.isPlayer ? 0.08 : 0.13);
           }
         }
         return out;
@@ -785,9 +820,17 @@ export class Animator {
         else if ((fam === 'katana' || fam === 'nodachi') && a.value === 1) clonePose(this.kp(K.parryKatana), out);
         else if (fam === 'katana' || fam === 'nodachi') clonePose(this.kp(K.guardKatana), out);
         if (a.kind === 'blockstun') {
-          const u = 1 - clamp01(t / 10);
-          out.lean -= 0.12 * u;
-          out.pelvis.z -= 0.05 * u;
+          // The blow drives the shield arm into the chest and the hips back; they push out again.
+          const u = easeOut(t / 2) * (1 - smooth((t - 2) / 8));
+          out.handL.z -= 0.2 * u;
+          out.handL.y -= 0.05 * u;
+          out.handR.z -= 0.08 * u;
+          out.pelvis.z -= 0.15 * u;
+          out.pelvis.y -= 0.07 * u;
+          out.lean -= 0.22 * u;
+          out.torsoYaw -= 0.15 * u;
+          out.headPitch += 0.12 * u;
+          this.fixHands(out);
         }
         return out;
       }
@@ -810,23 +853,50 @@ export class Animator {
         const sn = Math.sin(f.yaw);
         const lx = dir.x * c - dir.z * sn;
         const lz = dir.x * sn + dir.z * c;
-        const u = t / a.dur;
-        const bump = Math.sin(Math.min(1, u * 1.2) * Math.PI);
-        out.pelvis.y = roll ? 0.9 - bump * 0.4 : 0.9 - bump * 0.14;
-        out.lean = 0.08 + lz * 0.25 * bump;
-        out.roll = -lx * 0.3 * bump;
-        // Feet spread along the dodge so the landing lands wide and braced.
-        out.footL.z += lz * 0.2 * bump;
-        out.footR.z -= lz * 0.2 * bump;
-        out.footL.x += lx * 0.12 * bump;
-        out.footR.x += lx * 0.12 * bump;
+        const u = clamp01(t / a.dur);
+        this.settle(this.stance, t, 4, out);
         if (roll) {
-          const r = smooth(u / 0.8) * Math.PI * 2;
+          // Dive, tuck into a ball around a low centre, land in a crouch and come up.
+          const tuck = smooth(u / 0.16) * (1 - smooth((u - 0.6) / 0.2));
+          const crouch = smooth((u - 0.5) / 0.15) * (1 - smooth((u - 0.76) / 0.24));
+          out.pelvis.y += (0.62 - out.pelvis.y) * crouch;
+          out.lean += 0.35 * crouch;
+          const py = out.pelvis.y + (0.4 - out.pelvis.y) * tuck;
+          out.pelvis.y = py;
+          out.lean += (1.2 - out.lean) * tuck;
+          out.torsoYaw *= 1 - tuck;
+          out.headPitch += 0.7 * tuck;
+          out.handR.lerp(_v1.set(-0.2, py + 0.2, 0.3), tuck);
+          out.handL.lerp(_v1.set(0.16, py + 0.26, 0.36), tuck);
+          slerpDir(out.bladeR, _v1.set(-0.25, -0.35, -1).normalize(), tuck, out.bladeR);
+          out.footR.lerp(_v1.set(-0.11, py - 0.26, 0.2), tuck);
+          out.footL.lerp(_v1.set(0.11, py - 0.2, 0.26), tuck);
+          const r = smooth((u - 0.04) / 0.68) * Math.PI * 2;
           if (Math.abs(lz) >= Math.abs(lx)) out.bodyPitch = r * Math.sign(lz || 1);
           else out.bodyRoll = -r * Math.sign(lx);
-          out.handR.set(-0.2, 1.1, 0.2);
-          out.handL.set(0.2, 1.1, 0.2);
+          return out;
         }
+        // Quick step: sink and push off, body leads and the arms trail, then the knees catch it.
+        const go = Math.sin(clamp01(u / 0.62) * Math.PI);
+        const land = Math.sin(clamp01((u - 0.55) / 0.45) * Math.PI);
+        out.pelvis.y -= 0.1 * go + 0.13 * land;
+        out.lean += lz * 0.36 * go - lz * 0.16 * land + 0.08 * land;
+        out.roll += -lx * 0.34 * go + lx * 0.14 * land;
+        out.headPitch -= lz * 0.16 * go;
+        out.torsoYaw += lx * 0.2 * go;
+        // Arms lag behind the push and swing through on landing.
+        const lag = 0.14 * go - 0.08 * land;
+        out.handR.x -= lx * lag;
+        out.handR.z -= lz * lag;
+        out.handL.x -= lx * lag;
+        out.handL.z -= lz * lag;
+        // The trailing leg stretches out behind; the landing is wide and braced.
+        const reach = 0.3 * go + 0.1 * land;
+        out.footL.z += lz * reach * (lz > 0 ? 1 : 0.8);
+        out.footR.z -= lz * reach;
+        if (lx > 0) out.footL.x += lx * reach * 0.7;
+        else out.footR.x += lx * reach * 0.7;
+        this.fixHands(out);
         return out;
       }
       case 'hitstun':
@@ -904,11 +974,17 @@ export class Animator {
     const rise = big ? 6 : 4;
     const u = Math.sin(Math.min(1, t / rise) * Math.PI * 0.5) * (1 - smooth((t - a.dur * 0.45) / (a.dur * 0.55)));
     const amp = (big ? 1.35 : 1) * h.amp * (h.heavy && !big ? 1.15 : 1);
-    out.lean += h.pz * 0.28 * amp * u;
-    out.roll += -h.px * 0.22 * amp * u;
-    out.pelvis.x += h.px * 0.05 * amp * u;
-    out.pelvis.z += h.pz * 0.05 * amp * u;
-    out.pelvis.y -= (big ? 0.1 : 0.05) * u;
+    // A small swing back past upright as the body catches itself.
+    const over = Math.sin(clamp01((t - a.dur * 0.6) / (a.dur * 0.4)) * Math.PI);
+    out.lean += h.pz * (0.46 * u - 0.1 * over) * amp;
+    out.roll += -h.px * (0.36 * u - 0.08 * over) * amp;
+    out.pelvis.x += h.px * 0.12 * amp * u;
+    out.pelvis.z += h.pz * 0.12 * amp * u;
+    out.pelvis.y -= (big ? 0.15 : 0.08) * u;
+    // The rear leg catches the weight: a step back along the push.
+    const catchFoot = h.px > 0.5 ? out.footL : out.footR;
+    catchFoot.x += h.px * (big ? 0.3 : 0.18) * u;
+    catchFoot.z += h.pz * (big ? 0.34 : 0.22) * u;
     if (h.type === 'thrust') {
       // Folds around the point.
       out.lean += 0.42 * amp * u;
@@ -922,9 +998,9 @@ export class Animator {
       out.handL.lerp(HIT_FLAIL_L, 0.4 * u);
     } else {
       // Twisted along the cut, head snapped, arms thrown.
-      out.torsoYaw += h.lat * 0.5 * amp * u;
-      out.headYaw += h.lat * 0.35 * u;
-      out.headPitch -= 0.25 * u;
+      out.torsoYaw += h.lat * 0.75 * amp * u;
+      out.headYaw += h.lat * 0.55 * u;
+      out.headPitch -= 0.38 * u;
       out.handR.lerp(HIT_FLAIL_R, (h.lat > 0 ? 0.35 : 0.65) * u);
       out.handL.lerp(HIT_FLAIL_L, (h.lat > 0 ? 0.65 : 0.35) * u);
     }
@@ -953,9 +1029,14 @@ export class Animator {
     clonePose(this.kp(K.down), out);
     out.bodyPitch = 1.45 * (fz / l);
     out.bodyRoll = -1.45 * (fx / l);
-    // Arms go out toward the ground on the side it falls to.
-    out.handR.z += (fz / l) * 0.2;
-    out.handL.z += (fz / l) * 0.2;
+    // Lying means straight: the legs go out along the body (they are drawn turned by the fall),
+    // the arms are thrown wide on the side it falls to.
+    const py = out.pelvis.y;
+    out.footR.set(-0.2, py - 0.8, -0.04);
+    out.footL.set(0.14, py - 0.72, 0.1);
+    out.handR.set(-0.6, py + 0.42, (fz / l) * 0.16);
+    out.handL.set(0.52, py + 0.62, (fz / l) * 0.2);
+    out.bladeR.set(-0.75, 0.6, (fz / l) * 0.12).normalize();
     return out;
   }
 
@@ -1060,13 +1141,33 @@ export class Animator {
     // Finisher victims keep playing their fall on the same timeline until the body is down.
     if (this.prevKind === 'finished') return this.victimPose(f, w, this.victimT + this.deadClock * 60, this.victimKind, this.victimPerf, out);
     // Normal death: the collapse runs on the presentation clock (smooth in slow-mo / at any rate).
-    const u = clamp01((this.deadClock * 60) / 34);
+    // Three beats: knocked back a step, the knees give way, the body topples along the blow.
+    const tk = this.deadClock * 60;
     const fx = this.fallX;
     const fz = this.fallZ;
+    const reel = clonePose(this.corpse, _k3);
+    reel.lean += 0.5 * fz;
+    reel.roll -= 0.4 * fx;
+    reel.torsoYaw += 0.45 * (this.fallX >= 0 ? 1 : -1);
+    reel.headPitch += -0.4;
+    reel.pelvis.y = Math.min(reel.pelvis.y, 0.84);
+    reel.pelvis.x += 0.14 * fx;
+    reel.pelvis.z += 0.14 * fz;
+    (fx > 0.5 ? reel.footL : reel.footR).x += 0.32 * fx;
+    (fx > 0.5 ? reel.footL : reel.footR).z += 0.36 * fz;
+    reel.handR.lerp(HIT_FLAIL_R, 0.8);
+    reel.handL.lerp(HIT_FLAIL_L, 0.8);
+    if (tk < DEATH_REEL) {
+      lerpPose(this.corpse, reel, easeOut(tk / DEATH_REEL), out);
+      this.fixHands(out);
+      return out;
+    }
+    const u = clamp01((tk - DEATH_REEL) / DEATH_FALL);
     const kneel = clonePose(this.kp(K.kneel), _k1);
     kneel.lean = 0.45 * fz;
     kneel.roll = -0.3 * fx;
-    return this.collapse(this.corpse, kneel, fx, fz, u, 0.35, out);
+    clonePose(reel, _k4);
+    return this.collapse(_k4, kneel, fx, fz, u, 0.42, out);
   }
 
   // ── Bow ───────────────────────────────────────────────────────────────────
@@ -1258,25 +1359,85 @@ export class Animator {
     this.aimSink += ((moving && k === 'aim' ? 0.06 * Math.min(1, speed / 2) : 0) - this.aimSink) * ease;
     this.bobK += ((k === 'aim' ? 0 : 1) - this.bobK) * ease;
     out.pelvis.y -= this.aimSink;
+
+    // Weight: the torso trails changes of speed — leaning into a start, rocking back on a stop,
+    // banking into a change of direction.
+    const c = Math.cos(f.yaw);
+    const sn = Math.sin(f.yaw);
+    const vx = (f.pos.x - f.prevPos.x) * 60;
+    const vz = (f.pos.z - f.prevPos.z) * 60;
+    const lagK = 1 - Math.exp(-this.dtSim * 7);
+    this.lagX += (vx - this.lagX) * lagK;
+    this.lagZ += (vz - this.lagZ) * lagK;
+    this.lifeK += ((loco ? 1 : 0) - this.lifeK) * (1 - Math.exp(-this.dtSim * 8));
+    if (loco && k !== 'aim') {
+      const ax = Math.max(-5, Math.min(5, vx - this.lagX));
+      const az = Math.max(-5, Math.min(5, vz - this.lagZ));
+      const pushX = ax * c - az * sn;
+      const pushZ = ax * sn + az * c;
+      out.lean += pushZ * 0.055 * this.lifeK;
+      out.roll -= pushX * 0.045 * this.lifeK;
+      out.pelvis.y -= Math.min(0.05, Math.hypot(ax, az) * 0.012) * this.lifeK;
+    }
+    // Breathing and a slow shift of weight while standing (never quite still).
+    this.lifeT += this.dtSim;
+    const calm = (1 - clamp01(speed / 2)) * this.lifeK * (k === 'aim' ? 0.25 : 1);
+    if (calm > 0.01) {
+      const tired = f.hp < f.maxHp * 0.35 ? 1.7 : 1;
+      const p = this.lifeT * (2.3 * (tired > 1 ? 1.5 : 1)) + f.id * 1.7;
+      const breath = Math.sin(p) * tired * calm;
+      const sway = Math.sin(this.lifeT * 0.95 + f.id * 2.3) * calm;
+      out.pelvis.y += breath * 0.011;
+      out.pelvis.x += sway * 0.022;
+      out.roll += sway * 0.02;
+      out.lean += breath * -0.018;
+      out.headPitch += breath * 0.02;
+      if (k !== 'aim') {
+        const late = Math.sin(p - 0.7) * tired * calm;
+        out.handR.y += late * 0.016;
+        out.handL.y += late * 0.014;
+        out.handR.x += sway * 0.012;
+        out.bladeR.x += sway * 0.05;
+        out.bladeR.y += late * 0.045;
+        out.bladeR.normalize();
+        this.fixHands(out);
+      }
+    }
     if (!moving) return;
     const run = clamp01((speed - 2.5) / 3);
+    const walk = Math.min(1, speed / 3);
     const g = this.planter.gait;
     // Pelvis rides highest mid-stride and dips as the foot lands.
-    out.pelvis.y -= (1 - Math.abs(g)) * 0.035 * Math.min(1, speed / 3) * this.bobK;
-    out.lean += lz * run * 0.18;
-    out.roll += -lx * run * 0.08;
-    out.torsoYaw += g * 0.06 * Math.min(1, speed / 3);
-    if (k === 'free') {
-      // Arms counter-swing the legs; the blade drops back while sprinting.
-      out.handR.z += g * 0.1 * run;
-      out.handL.z -= g * 0.1 * run;
-      if (this.family === 'ranger' && run > 0) {
-        const runKey = this.kp(K.runRanger);
-        out.handR.lerp(runKey.handR, run);
-        slerpDir(out.bladeR, runKey.bladeR, run, out.bladeR);
-      }
-      this.fixHands(out);
+    out.pelvis.y -= (1 - Math.abs(g)) * (0.03 + 0.03 * run) * walk * this.bobK;
+    out.lean += lz * run * 0.24;
+    out.roll += -lx * run * 0.1;
+    if (k !== 'free') {
+      out.torsoYaw += g * 0.06 * walk;
+      return;
     }
+    // The hips turn with the striding leg, the chest counters, the head stays on the enemy.
+    const twist = g * (0.1 * walk + 0.2 * run) * (lz < -0.3 ? -1 : 1);
+    out.pelvisYaw -= twist * 0.5;
+    out.torsoYaw += twist * 1.5;
+    out.headYaw -= twist;
+    out.roll += g * 0.035 * walk;
+    if (this.family === 'ranger' && run > 0) {
+      const runKey = this.kp(K.runRanger);
+      out.handR.lerp(runKey.handR, run);
+      out.handL.lerp(runKey.handL, run * 0.7);
+      slerpDir(out.bladeR, runKey.bladeR, run, out.bladeR);
+    }
+    // Arms swing against the legs and ride up at the ends of the swing.
+    const two = this.family === 'katana' || this.family === 'nodachi' || this.family === 'yari';
+    const arm = (0.05 * walk + 0.13 * run) * (two ? 0.35 : 1);
+    out.handR.z += g * arm;
+    out.handL.z -= g * arm * 1.35;
+    const ride = Math.abs(g) * 0.06 * run;
+    out.handR.y += ride - 0.025 * run * (1 - Math.abs(g));
+    out.handL.y += ride;
+    out.bladeR.y += g * 0.12 * run;
+    out.bladeR.normalize();
+    this.fixHands(out);
   }
 
   private feetMode(f: Fighter, p: Pose, t: number): FeetMode {

@@ -579,7 +579,7 @@ export function applyHitToEnemy(w: World, p: Fighter, e: Fighter, dmg: number, p
     e.hp = 0;
     e.set('dead', Infinity);
     e.deathKind = o.arrow ? 'arrow' : o.atkType;
-    w.pushBack(e, away, o.heavy ? 1.4 : 0.7);
+    w.pushBack(e, away, o.heavy ? 1.6 : 1.0);
     killBookkeeping(w, e, o.arrow ? 'arrow' : o.atkType);
     w.freeze(HITSTOP.heavy);
     return;
