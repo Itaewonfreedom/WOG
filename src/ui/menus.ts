@@ -16,6 +16,8 @@ export interface MenuHandlers {
   start(mode: 'campaign' | 'practice'): void;
   resume(): void;
   restart(): void;
+  /** Try the act the player fell in again. */
+  retry(): void;
   title(): void;
   settingsChanged(s: Settings): void;
   spawn(id: ArchetypeId): void;
@@ -88,7 +90,7 @@ export class Menus {
       <button class="btn" data-a="title">타이틀로</button></div></div></div>`);
     this.settingsEl = el(`<div class="menu"><div class="box"><h2>설정</h2>
       <div class="settings">
-        <label>난이도 (판정 시간)</label><select data-s="difficulty"><option value="easy">쉬움 — 더 넓은 띠</option><option value="normal">보통</option><option value="hard">어려움 — 칼날 위의 타이밍</option></select>
+        <label>난이도</label><select data-s="difficulty"><option value="easy">쉬움 — 아주 넓은 판정, 약한 적</option><option value="normal">보통 — 넉넉한 판정</option><option value="hard">어려움 — 칼날 위의 판정, 허초와 많은 적</option></select>
         <label>흑백 영화 모드</label><input type="checkbox" data-s="kurosawa">
         <label>피 효과</label><input type="checkbox" data-s="blood">
         <label>도트 크기</label><select data-s="quality"><option value="high">고운 도트 (세로 약 270줄)</option><option value="low">굵은 도트 (세로 약 216줄 · 가벼움)</option></select>
@@ -98,7 +100,7 @@ export class Menus {
       <div class="btns"><button class="btn primary" data-a="back">확인</button></div></div></div>`);
     this.controls = el(`<div class="menu"><div class="box"><h2>조작법 · 시스템</h2>${CONTROLS}${SYSTEM_PRIMER}<div class="btns"><button class="btn primary" data-a="back">확인</button></div></div></div>`);
     this.over = el(`<div class="menu"><div class="box"><h2 style="color:var(--red)">패배</h2><div class="sub">칼끝은 한 치 차이로 갈린다.</div><div class="stats"></div><div class="btns">
-      <button class="btn primary" data-a="restart">다시 도전</button><button class="btn" data-a="title">타이틀로</button></div></div></div>`);
+      <button class="btn primary" data-a="retry">이 막부터 다시</button><button class="btn" data-a="restart">처음부터</button><button class="btn" data-a="title">타이틀로</button></div></div></div>`);
     this.victory = el(`<div class="menu"><div class="box"><h2 style="color:var(--gold)">승리</h2><div class="sub">철갑 대장 카게토라가 쓰러졌다.</div><div class="stats"></div><div class="btns">
       <button class="btn primary" data-a="restart">다시 싸우기</button><button class="btn" data-a="title">타이틀로</button></div></div></div>`);
     this.practice = el(`<div class="practice">
@@ -139,7 +141,8 @@ export class Menus {
     on(this.controls, (a) => a === 'back' && this.settingsBack());
     for (const m of [this.over, this.victory])
       on(m, (a) => {
-        if (a === 'restart') this.h.restart();
+        if (a === 'retry') this.h.retry();
+        else if (a === 'restart') this.h.restart();
         else if (a === 'title') this.h.title();
       });
     on(this.practice, (a, t) => {

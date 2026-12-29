@@ -57,6 +57,8 @@ export interface PlayerState {
   guardMashed: boolean;
   /** Tick a blow got past an unraised buckler (for the "늦었다" timing feedback; -9999 = none). */
   struckTick: number;
+  /** No blow hurts the player before this tick (숨 돌릴 틈 after a hit). */
+  mercyUntil: number;
 }
 
 export interface WorldSettings {
@@ -65,6 +67,10 @@ export interface WorldSettings {
   invincible: boolean;
   /** Enemy damage multiplier. */
   enemyDamage: number;
+  /** 보통·쉬움: no feints, and a raised buckler still takes half of a blue blow. */
+  forgiving: boolean;
+  /** 어려움: every act fields its full group. */
+  fullWaves: boolean;
 }
 
 export interface Stats {
@@ -98,7 +104,7 @@ export class World {
   readonly ps: PlayerState;
   readonly buffer = new InputBuffer();
   readonly rng: Rng;
-  readonly settings: WorldSettings = { windowScale: 1, invincible: false, enemyDamage: 1 };
+  readonly settings: WorldSettings = { windowScale: 1, invincible: false, enemyDamage: 1, forgiving: false, fullWaves: true };
   /** The last enemy melee blow that reached its contact tick (박자 규칙: spacing also holds after
    *  that attacker was deflected or interrupted and its action is gone). */
   lastEnemyContact = { tick: -9999, id: -1 };
@@ -163,6 +169,7 @@ export class World {
       lastPerfectDodgeTick: -9999,
       lastDeflectTick: -9999,
       struckTick: -9999,
+      mercyUntil: -1,
       guardHeat: 0,
       guardHeatTick: 0,
       guardMashed: false,

@@ -37,7 +37,7 @@ describe('타이밍 링 (telegraph)', () => {
     }
   });
 
-  it('링 색 = 대응법: 일반 흰색, 파랑, 빨강(띠 = 흘리기 창) · 허초와 투사체는 링이 없다', () => {
+  it('링 색 = 대응법: 일반 흰색, 파랑, 빨강(띠 = 흘리기 창) · 허초는 링이 없다', () => {
     const grade = (id: string) => {
       const { w, d, e } = duel('ronin', 9);
       startEnemyAttack(w, e, getMove(id));
@@ -50,7 +50,6 @@ describe('타이밍 링 (telegraph)', () => {
     expect(grade('ar_crush')!.band).toBeCloseTo(T.flowWindow / T.telegraphLead, 6);
     expect(grade('ro_cut1')!.band).toBeCloseTo(T.deflectWindow / T.telegraphLead, 6);
     expect(grade('ro_feint')).toBeNull();
-    expect(grade('ac_shot')).toBeNull();
   });
 
   it('cue 이벤트는 대응 창이 열리는 틱에 한 번 나온다 (그 틱에 방패를 누르면 튕긴다)', () => {
@@ -69,17 +68,17 @@ describe('타이밍 링 (telegraph)', () => {
     expect(d.has('deflect')).toBe(true);
   });
 
-  it('적 근접 공격은 읽을 수 있는 속도다: 첫 타 ≥ 24틱, 연속타 ≥ 20틱', () => {
+  it('적 근접 공격은 읽을 수 있는 속도다: 첫 타 ≥ 36틱, 연속타 ≥ 30틱', () => {
     const followUps = new Set<string>();
     for (const m of Object.values(MOVES)) if (!m.id.startsWith('r_') && m.next?.slash) followUps.add(m.next.slash);
     for (const arch of Object.values(ARCHETYPES)) {
       for (const c of arch.moves) {
         const m = getMove(c.move);
         if (m.feint || m.projectile) continue;
-        expect(m.startup, m.id).toBeGreaterThanOrEqual(24);
+        expect(m.startup, m.id).toBeGreaterThanOrEqual(36);
       }
     }
-    for (const id of followUps) expect(getMove(id).startup, id).toBeGreaterThanOrEqual(20);
+    for (const id of followUps) expect(getMove(id).startup, id).toBeGreaterThanOrEqual(30);
   });
 });
 

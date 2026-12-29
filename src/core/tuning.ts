@@ -75,6 +75,9 @@ export const T = {
   chargeMax: 40,
 
   // ── Posture / reactions ──────────────────────────────────────────
+  /** 숨 돌릴 틈: after the player is hit, no other blow hurts for this long (ticks). */
+  mercyTicks: 70,
+  mercyTicksHard: 40,
   hitstun: 18,
   stagger: 34,
   brokenDur: 170,
@@ -139,12 +142,13 @@ export const T = {
   // ── AI ───────────────────────────────────────────────────────────
   maxAttackers: 2,
   maxShooters: 1,
+  enemyShotSpeed: { arrow: 24, kunai: 18 } as Record<'arrow' | 'kunai', number>,
   glintLead: 20,
   /** 박자 규칙: two enemies' blows never land closer together than this (ticks). */
-  attackSpacing: 26,
+  attackSpacing: 40,
   /** 타이밍 링: every enemy melee attack shows a ring that closes at this constant pace and
    *  touches its target circle on the contact tick (ticks from fully open to contact). */
-  telegraphLead: 36,
+  telegraphLead: 48,
 
   // ── Standoff (대치) ───────────────────────────────────────────────
   standoffStrikeWindow: 14,

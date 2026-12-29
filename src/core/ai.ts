@@ -4,6 +4,7 @@
 import type { Fighter } from './fighter';
 import { add, fromYaw, len, norm, scale, sub, turnToward, type Vec2 } from './math';
 import { getMove } from './moves';
+import { flightTicks, ticksToContact } from './telegraph';
 import { T } from './tuning';
 import type { Brain, EnemyMoveChoice, MoveDef } from './types';
 import type { World } from './world';
@@ -52,18 +53,19 @@ export function canCommit(w: World, e: Fighter): boolean {
  * now by `e`, make contact within `attackSpacing` ticks of another enemy's pending blow?
  */
 export function contactClear(w: World, e: Fighter, m: MoveDef): boolean {
-  if (m.feint || m.projectile) return true;
+  if (m.feint) return true;
+  // Ticks from now until this blow (or shot) would reach the player. (Started now, a blow lands
+  // on tick + startup − 1: the action advances in this same step.)
+  const mine = m.startup + (m.projectile ? flightTicks(m, e.distTo(w.player)) : 0);
+  // 숨 돌릴 틈: let the player get up first.
+  if (w.tick + mine - 1 < w.ps.mercyUntil) return false;
   // The blow that landed last (its attacker may already be in recoil / hit-stun).
   const last = w.lastEnemyContact;
-  // (Started now, the blow lands on tick + startup − 1: the action advances in this same step.)
-  if (last.id !== e.id && w.tick + m.startup - 1 - last.tick < T.attackSpacing) return false;
+  if (last.id !== e.id && w.tick + mine - 1 - last.tick < T.attackSpacing) return false;
   for (const f of w.fighters) {
-    if (f === e || f.team !== 'enemy' || !f.alive || f.act.kind !== 'attack') continue;
-    const o = f.act.move;
-    if (!o || o.feint || o.projectile) continue;
-    // Ticks until that blow lands (negative: it landed that many ticks ago).
-    const left = o.startup - f.act.t;
-    if (Math.abs(m.startup - left) < T.attackSpacing) return false;
+    if (f === e || f.team !== 'enemy') continue;
+    const left = ticksToContact(w, f) ?? (f.alive && f.act.kind === 'attack' && f.act.move && !f.act.move.feint && !f.act.move.projectile ? f.act.move.startup - f.act.t : null);
+    if (left !== null && Math.abs(mine - left) < T.attackSpacing) return false;
   }
   return true;
 }
@@ -225,7 +227,7 @@ function think(w: World, e: Fighter): void {
       // Thrown weapons fire from their own range band instead of walking into melee.
       const c = arch.moves.find((m) => m.move === plan.id)!;
       b.plan = null;
-      if (gap >= c.minRange - 0.5 && gap <= c.maxRange) return startEnemyAttack(w, e, plan);
+      if (gap >= c.minRange - 0.5 && gap <= c.maxRange && contactClear(w, e, plan)) return startEnemyAttack(w, e, plan);
     } else if (plan) {
       const reach = plan.shape.kind === 'line' ? plan.shape.range : plan.shape.range;
       const want = Math.max(0.3, reach * 0.8 + (plan.lunge > 2 ? plan.lunge * 0.6 : 0));
@@ -302,7 +304,7 @@ function rangedThink(w: World, e: Fighter, gap: number, speed: number): void {
     return;
   }
   const shooters = w.fighters.filter((f) => f.team === 'enemy' && f.targetable && f.is('attack') && f.act.move?.projectile === 'arrow').length;
-  if (b.rangedCooldown <= 0 && shooters < T.maxShooters && !playerCinematic(w)) {
+  if (b.rangedCooldown <= 0 && shooters < T.maxShooters && !playerCinematic(w) && contactClear(w, e, getMove('ac_shot'))) {
     b.rangedCooldown = Math.round(w.rng.range(arch.ai.cooldown[0], arch.ai.cooldown[1]));
     return startEnemyAttack(w, e, getMove('ac_shot'));
   }
@@ -319,7 +321,7 @@ function pickMove(w: World, e: Fighter, gap: number, noFeint: boolean, anyRange 
   const opts: EnemyMoveChoice[] = arch.moves.filter((c) => {
     const m = getMove(c.move);
     if (m.projectile && c.move === 'ac_shot') return false;
-    if (noFeint && m.feint) return false;
+    if ((noFeint || w.settings.forgiving) && m.feint) return false;
     if (m.feint && !w.rng.chance(arch.ai.feintChance * 4)) return false;
     return anyRange ? gap >= c.minRange - 0.5 : gap >= c.minRange - 0.5 && gap <= c.maxRange + 0.5;
   });

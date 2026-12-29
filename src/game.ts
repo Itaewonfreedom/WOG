@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { World } from './core/world';
 import { WaveDirector } from './core/waves';
+import { applyDifficulty } from './core/difficulty';
 import type { Fighter } from './core/fighter';
 import type { ArchetypeId, CombatEvent, FinisherKind, Projectile } from './core/types';
 import { T } from './core/tuning';
@@ -131,6 +132,7 @@ export class Game {
       start: (m) => this.start(m),
       resume: () => this.resume(),
       restart: () => this.start(this.mode),
+      retry: () => this.start(this.mode, Math.max(0, this.world.waves?.index ?? 0)),
       title: () => this.toTitle(),
       settingsChanged: (s) => this.applySettings(s),
       spawn: (id) => this.practiceSpawn(id),
@@ -190,7 +192,7 @@ export class Game {
     this.timing.clear();
   }
 
-  start(mode: 'campaign' | 'practice'): void {
+  start(mode: 'campaign' | 'practice', fromAct = 0): void {
     this.sfx.unlock();
     this.mode = mode;
     this.resetViews();
@@ -202,7 +204,7 @@ export class Game {
     this.applySettings(this.settings);
     if (mode === 'campaign') {
       w.waves = new WaveDirector();
-      w.waves.start(w);
+      w.waves.start(w, fromAct);
     } else {
       const d = w.spawn('dummy', { x: 0, z: -3.5 }, Math.PI);
       d.brain!.aware = false;
@@ -245,9 +247,7 @@ export class Game {
     this.settings = { ...s };
     saveSettings(s);
     const w = this.world;
-    const scale = s.difficulty === 'easy' ? 1.6 : s.difficulty === 'hard' ? 0.75 : 1;
-    w.settings.windowScale = scale;
-    w.settings.enemyDamage = s.difficulty === 'easy' ? 0.6 : s.difficulty === 'hard' ? 1.35 : 1;
+    applyDifficulty(w, s.difficulty);
     document.body.classList.toggle('kurosawa', s.kurosawa);
     this.cam.sensitivity = 0.0024 * s.sensitivity;
     this.sfx.setMasterVolume(s.volume);

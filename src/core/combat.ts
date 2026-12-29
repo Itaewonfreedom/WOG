@@ -304,6 +304,11 @@ export function resolveOnPlayer(w: World, att: Fighter, p: Fighter, m: MoveDef):
     // Nothing raised: a buckler press right after this is "late".
     w.ps.struckTick = w.tick;
   }
+  // Forgiving rules: the raised buckler still soaks up half of a blue blow (no long stagger).
+  if (ub === 'blue' && w.settings.forgiving && frontal && p.is('guard', 'deflect', 'blockstun')) {
+    damagePlayer(w, att, p, m.damage * 0.5, false);
+    return;
+  }
   damagePlayer(w, att, p, m.damage, ub !== 'none' || m.damage >= 20);
 }
 
@@ -339,6 +344,8 @@ export function lateGuardFeedback(w: World, input: InputFrame): void {
 }
 
 export function damagePlayer(w: World, att: Fighter, p: Fighter, damage: number, heavy: boolean): void {
+  if (w.tick < w.ps.mercyUntil) return; // still reeling from the last hit
+  w.ps.mercyUntil = w.tick + (w.settings.forgiving ? T.mercyTicks : T.mercyTicksHard);
   const dmg = damage * w.settings.enemyDamage;
   if (!w.settings.invincible) p.hp -= dmg;
   w.stats.damageTaken += dmg;

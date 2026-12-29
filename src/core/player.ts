@@ -370,6 +370,10 @@ function updateAttack(w: World, p: Fighter, inp: InputFrame): void {
   // Slash and thrust pressed a few ticks apart: the opener turns into 질풍참.
   if (a.opener && a.t <= 4 && tryGale(w, p, inp)) return;
 
+  // A fresh buckler press takes back a swing that has not been released yet: seeing a ring close
+  // while the arm is still going up must not cost the answer.
+  if (inp.pressed.guard && a.t < m.startup - 1 && m.id !== 'r_bash') return raiseGuard(w, p, takeGuardPress(w));
+
   // Keep holding after the light hit → wind up a charged heavy strike.
   if (a.button && !m.heavy && m.id !== 'r_bash' && a.t === m.startup + m.active + T.chargeCheck && inp.held[a.button] && !buf.peek(a.button, tick, B)) {
     p.set('charge', Infinity, { button: a.button, targetId: a.targetId });

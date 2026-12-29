@@ -119,6 +119,8 @@ export class TimingRings {
         it.mesh.position.set(dx * k * tanX * EDGE_DEPTH, dy * k * tanY * EDGE_DEPTH, -EDGE_DEPTH).applyMatrix4(camera.matrixWorld);
         size = 0.42;
       }
+      // Far attackers (archers): never smaller than a tenth of the frame height.
+      else size = Math.max(size, 0.1 * -v.z * tanY);
       it.mesh.quaternion.copy(camera.quaternion);
       it.mesh.scale.setScalar(size);
       const u = it.mat.uniforms;

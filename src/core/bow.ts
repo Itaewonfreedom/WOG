@@ -167,7 +167,7 @@ export function quickshotRelease(w: World, p: Fighter): void {
 export function spawnEnemyProjectile(w: World, e: Fighter, m: MoveDef): void {
   const p = w.player;
   const kunai = m.projectile === 'kunai';
-  const speed = kunai ? 24 : 34;
+  const speed = T.enemyShotSpeed[kunai ? 'kunai' : 'arrow'];
   const g = T.arrowGravity * (kunai ? 0.5 : 0.4);
   const f = e.forward();
   const origin = v3(e.pos.x + f.x * 0.4, 1.45, e.pos.z + f.z * 0.4);
