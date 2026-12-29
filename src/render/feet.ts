@@ -68,6 +68,8 @@ interface FootState {
   late: boolean;
   /** A stride of the gait cycle (its duration follows the cadence as the speed changes). */
   stride: boolean;
+  /** …that started off the beat and has to find back to it. */
+  offBeat: boolean;
   pitch: number;
   cur: THREE.Vector3;
   curYaw: number;
@@ -95,6 +97,7 @@ function newFoot(): FootState {
     stance: 1,
     skew: 1,
     stride: false,
+    offBeat: false,
     aim: null,
     late: false,
     pitch: 0,
@@ -164,6 +167,8 @@ export class FootPlanter {
   /** Gait cycle phase 0..1 while walking / running (left foot lifts at 0, the right at 0.5). */
   private phase = 0;
   private walking = false;
+  /** Cycle travelled since the cadence was last re-synced to a foot left behind. */
+  private sinceSync = 1;
   readonly landings: Landing[] = [];
   /** -1..1: >0 while the left foot swings, <0 for the right (for arm counter-swing and bob). */
   gait = 0;
@@ -402,8 +407,13 @@ export class FootPlanter {
         const swing = p.swing / cyc;
         const travel = speed * (1 / cyc - swing);
         const ahead = travel * p.landAhead;
-        for (const f of this.feet) if (f.swinging && f.stride) {
-          f.dur = swing;
+        for (const i of FEET) {
+          const f = this.feet[i];
+          if (!f.swinging || !f.stride) continue;
+          // A stride that had to start early still lands on its beat.
+          const beat = (((i === 0 ? 0 : 0.5) + p.swing - this.phase + 2) % 1) / cyc;
+          const due = beat > swing + 0.3 / cyc ? 0 : beat;
+          f.dur = f.offBeat ? Math.max(swing * 0.6, Math.min(swing * 1.45, due / Math.max(0.02, 1 - f.u))) : swing;
           f.ahead = ahead;
           f.lift += (p.lift - f.lift) * (1 - Math.exp(-dt * 12));
         }
@@ -438,16 +448,20 @@ export class FootPlanter {
         for (const i of FEET) {
           const f = this.feet[i];
           const o = this.feet[i === 0 ? 1 : 0];
-          if (f.swinging || (o.swinging && o.u < 0.5 && p.swing < 0.5)) continue;
+          // Once per half cycle at most: re-syncing to one foot and at once to the other would lift
+          // both together, again and again (a hop).
+          if (f.swinging || this.sinceSync < 0.42 || (o.swinging && o.u < 0.5 && p.swing < 0.5)) continue;
           const d = ((f.planted.x - _ideal[i].x) * vel.x + (f.planted.z - _ideal[i].z) * vel.z) / speed;
           // (A foot that still points across the way of travel cannot roll over its toes: sooner.)
           const along = Math.abs(vel.x * Math.sin(f.curYaw) + vel.z * Math.cos(f.curYaw)) / speed;
           if (d < -Math.min(travel - ahead + 0.05 * scale, (0.34 + 0.24 * along) * scale)) {
             this.phase = ((i === 0 ? 0 : 0.5) + 0.999) % 1;
+            this.sinceSync = 0;
             break;
           }
         }
         const prev = this.phase;
+        this.sinceSync = Math.min(1, this.sinceSync + dt * cyc);
         this.phase = (this.phase + dt * cyc) % 1;
         for (const i of FEET) {
           const trigger = i === 0 ? 0 : 0.5;
@@ -498,9 +512,9 @@ export class FootPlanter {
         const hipZ = rootPos.z + (-(i === 0 ? 0.1 : -0.1) * bulk * s) * scale;
         const reach = Math.hypot(f.planted.x - hipX, f.planted.z - hipZ) / scale;
         // Over-stretched, or the body turned so far over the foot that the leg would twist.
-        const urgent = reach > (cyc > 0 ? 0.74 : 0.6) || yawErr > 1.35;
+        const urgent = reach > (cyc > 0 ? 0.555 : 0.6) || yawErr > 1.35;
         // While walking the cadence decides; only over-stretch / a sharp turn steps here.
-        if (cyc > 0 && !urgent && err < 0.74 * scale && yawErr < 0.95) continue;
+        if (cyc > 0 && !urgent && err < 0.62 * scale && yawErr < 0.95) continue;
         if (err > p.threshold * scale || yawErr > 0.95 || urgent) need[i] = err / scale + (urgent ? 10 : 0) + (i === p.lead ? 0.001 : 0);
       }
       const order = need[0] >= need[1] ? ORDER_L : ORDER_R;
@@ -511,7 +525,16 @@ export class FootPlanter {
         // Alternate: wait for the other foot to land (unless hopping / urgent) and respect a short stance.
         if (this.feet[other].swinging && !p.allowBoth && !urgent) continue;
         if (this.feet[i].stance < Math.min(0.06, p.swingDur * 0.4) && !urgent) continue;
-        this.beginStep(i, _ideal[i], idealYaw[i], vel, speed, p, scale);
+        this.beginStep(i, _ideal[i], idealYaw[i], vel, speed, p, scale, cyc > 0 ? (speed / cyc) * (1 - p.swing) * p.landAhead : -1);
+        if (cyc > 0) {
+          // Off the beat (left too far behind by a turn): still a stride, landing back on the beat.
+          const f = this.feet[i];
+          f.stride = true;
+          f.offBeat = true;
+          f.skew = 0.6;
+          f.lift = p.lift;
+          f.dur = p.swing / cyc;
+        }
         if (!p.allowBoth && !urgent) break;
       }
     }
@@ -755,6 +778,7 @@ export class FootPlanter {
     f.yawE0 = 0;
     f.skew = 1;
     f.stride = false;
+    f.offBeat = false;
     f.aim = null;
     f.late = false;
     f.ahead = ahead;

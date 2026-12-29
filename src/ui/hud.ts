@@ -340,7 +340,7 @@ export class Hud {
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     const low = p.alive && p.hp < p.maxHp * 0.3 ? 0.62 + Math.sin(this.time * 5) * 0.14 : 0;
     this.vignetteEl.style.opacity = `${Math.max(low, this.hurt)}`;
-    if (this.waveTimer > 0 && (this.waveTimer -= dt) <= 0) this.waveEl.classList.remove('on');
+    if (!ringOn() && this.waveTimer > 0 && (this.waveTimer -= dt) <= 0) this.waveEl.classList.remove('on');
     // Tips step aside (and wait) while a blow is coming.
     const busy = ringOn();
     this.tipEl.classList.toggle('wait', busy);

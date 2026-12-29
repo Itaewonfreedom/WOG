@@ -57,6 +57,7 @@ interface CineSubjects {
 }
 
 const _root = new THREE.Vector3();
+const _ringAt = new THREE.Vector3();
 const _base = new THREE.Vector3();
 const _tip = new THREE.Vector3();
 const _trail: TrailSpec = { active: false, key: 0, color: 0, intensity: 1, maxSpeed: 45 };
@@ -412,7 +413,11 @@ export class Game {
 
     // Timing rings are placed with this frame's camera (rings of unseen attackers sit at the screen edge).
     this.cam.camera.updateMatrixWorld();
-    this.timing.update(w, this.cam.camera, this.pixel.height, (id) => this.views.get(id)?.char.root.position ?? null);
+    this.timing.update(w, this.cam.camera, this.pixel.height, (id) => {
+      const v = this.views.get(id);
+      // A leaping attacker takes the ring along.
+      return v ? _ringAt.copy(v.char.root.position).setY(Math.max(0, v.anim.pose.pelvis.y - 1) * v.char.root.scale.y) : null;
+    }, dt);
     if (this.state !== 'title') this.hud.update(w, this.cam.camera, window.innerWidth, window.innerHeight, dt, (id) => this.timing.active(id));
     this.pixel.render(this.scene, this.cam.camera);
   }

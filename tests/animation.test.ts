@@ -1955,6 +1955,41 @@ describe('리뷰 회귀 6', () => {
     expect(uv.getX(best)).toBeCloseTo(0.5, 5);
   });
 
+  it('인물을 치우면 만든 지오메트리·재질·텍스처가 모두 해제된다 (공유 자원 제외)', () => {
+    for (const kind of ['player', 'ronin', 'shield', 'spear', 'armored', 'duelist', 'archer', 'boss'] as const) {
+      const glint = new THREE.Texture();
+      const ch = new CharacterView(kind, glint);
+      let left = 0;
+      let glintGone = false;
+      glint.addEventListener('dispose', () => (glintGone = true));
+      const watch = (o: { addEventListener: (t: 'dispose', f: () => void) => void }, seen: Set<unknown>) => {
+        if (seen.has(o)) return;
+        seen.add(o);
+        left++;
+        let done = false;
+        o.addEventListener('dispose', () => {
+          if (!done) left--;
+          done = true;
+        });
+      };
+      const seen = new Set<unknown>();
+      ch.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (o.name === 'blob' || o.name === 'ink' || !m.material) return;
+        if (!(o as unknown as THREE.Sprite).isSprite) watch(m.geometry, seen);
+        for (const mm of Array.isArray(m.material) ? m.material : [m.material]) {
+          watch(mm, seen);
+          const map = (mm as THREE.MeshToonMaterial).map;
+          if (map && map !== glint) watch(map, seen);
+        }
+      });
+      expect(left).toBeGreaterThan(20);
+      ch.dispose();
+      expect(left, kind).toBe(0);
+      expect(glintGone).toBe(false);
+    }
+  });
+
   it('조각한 몸: 모든 부위의 법선이 바깥을 향하고(안팎이 뒤집히지 않음), 외곽선 방향이 있다', () => {
     const v = new THREE.Vector3();
     const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
@@ -2226,6 +2261,51 @@ describe('걸음걸이 (절지 않는다)', () => {
     }
   });
 
+  it('급히 돌거나, 구르거나, 섰다가 다시 달려도 곧 번갈아 딛는 걸음으로 돌아온다 (깡충걸음으로 굳지 않음)', () => {
+    const at = (deg: number) => ({ x: Math.sin((deg * Math.PI) / 180), z: Math.cos((deg * Math.PI) / 180) });
+    const scripts: Record<string, (s: Sim, t: number) => void> = {
+      straight: (s) => (s.move = at(0)),
+      ...Object.fromEntries([45, 90, 135, 180, 225, 270].flatMap((d) => [
+        [`from-rest-${d}`, (s: Sim) => (s.move = at(d))],
+        [`turn-${d}`, (s: Sim, t: number) => (s.move = t < 0.7 ? at(0) : at(d))],
+      ])),
+      dodge: (s, t) => {
+        s.move = at(0);
+        if (Math.abs(t - 0.7) < 0.5 / s.hz) s.tap('dodge');
+      },
+      stop: (s, t) => (s.move = t > 0.6 && t < 0.85 ? { x: 0, z: 0 } : at(0)),
+      zigzag: (s, t) => (s.move = at(t < 1.5 ? (Math.floor(t * 4) % 2 ? 60 : -60) : 0)),
+    };
+    const bad: string[] = [];
+    for (const hz of [60, 144])
+      for (const [name, script] of Object.entries(scripts)) {
+        const w = soloWorld();
+        const sim = new Sim(w, hz);
+        const lifts: { foot: number; t: number }[] = [];
+        const was = [true, true];
+        for (let i = 0; i < hz * 3.6; i++) {
+          const t = i / hz;
+          script(sim, t);
+          sim.frame((f, v) => {
+            if (!f.isPlayer) return;
+            for (const k of [0, 1] as const) {
+              const down = v.anim.planter.isPlanted(k);
+              if (was[k] && !down && t > 2.2) lifts.push({ foot: k, t });
+              was[k] = down;
+            }
+          });
+        }
+        let worst = 0.5;
+        for (let k = 2; k < lifts.length; k++) {
+          const cyc = lifts[k].t - lifts[k - 2].t;
+          const off = (lifts[k].t - lifts[k - 1].t) / cyc;
+          if (lifts[k].foot === lifts[k - 1].foot || Math.abs(off - 0.5) > Math.abs(worst - 0.5)) worst = lifts[k].foot === lifts[k - 1].foot ? 0 : off;
+        }
+        if (Math.abs(worst - 0.5) > 0.14) bad.push(`${name}@${hz}: ${worst.toFixed(2)} (${lifts.length})`);
+      }
+    expect(bad).toEqual([]);
+  });
+
   it('출발·정지에 관성이 있다: 0.2초 안에 최고 속도, 순간이동하듯 멈추지 않는다', () => {
     const w = soloWorld();
     const sim = new Sim(w, 60);
@@ -2328,6 +2408,49 @@ describe('움직임 회귀', () => {
     };
     const plain = frozen(1);
     expect(Math.abs(frozen(0.2) - plain)).toBeLessThanOrEqual(1);
+  });
+
+  it('슬로모 중 히트스톱: 소리·카메라가 따르는 timeScale은 멈춤 동안에도 그대로다', () => {
+    const { w } = duelWorld('ronin', 2.0);
+    const sim = new Sim(w, 60);
+    sim.run(5);
+    w.slowmo(0.3, 3);
+    sim.run(3);
+    w.hitstop = 8;
+    for (let i = 0; i < 14; i++) {
+      sim.frame();
+      expect(w.timeScale).toBeCloseTo(0.3, 5);
+    }
+  });
+
+  it('타이밍 링: 앞 공격이 끝나 다음 링이 주인공이 될 때 크기가 한 프레임에 튀지 않는다', () => {
+    const w = soloWorld();
+    const a = w.spawn('ronin', { x: -0.6, z: 2.2 }, Math.PI);
+    const b = w.spawn('ronin', { x: 0.9, z: 2.4 }, Math.PI);
+    for (const e of [a, b]) {
+      e.brain!.aware = false;
+      e.brain!.cooldown = 1e9;
+    }
+    const sim = new Sim(w, 60);
+    const rings = new TimingRings();
+    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
+    cam.position.set(0, 2, -5);
+    cam.lookAt(0, 1, 2);
+    cam.updateMatrixWorld();
+    startEnemyAttack(w, a, getMove('ro_cut1'));
+    let last = 0;
+    let worst = 0;
+    for (let i = 0; i < 90; i++) {
+      if (i === 14) startEnemyAttack(w, b, getMove('ro_cut1'));
+      sim.frame();
+      rings.update(w, cam, 360, (id) => sim.view(w.get(id)!).char.root.position, 1 / 60);
+      const m = (rings as unknown as { items: Map<number, { mesh: THREE.Mesh; used: boolean }> }).items.get(b.id);
+      const size = m?.used ? m.mesh.scale.x : 0;
+      if (last > 0 && size > 0) worst = Math.max(worst, Math.abs(size - last));
+      last = size;
+    }
+    expect(worst).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(0.1);
   });
 
   it('망토: 30·60·144Hz에서 발산하지 않고, 멈추면 다시 늘어진다', () => {

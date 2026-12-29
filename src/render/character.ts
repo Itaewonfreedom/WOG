@@ -405,7 +405,10 @@ export class CharacterView {
   readonly jHead = new THREE.Vector3();
   readonly jChest = new THREE.Vector3();
 
-  constructor(kind: CharKind, glintTex: THREE.Texture) {
+  constructor(
+    kind: CharKind,
+    private readonly glintTex: THREE.Texture,
+  ) {
     this.kind = kind;
     const look = (this.look = LOOKS[kind]);
     const m = (c: number, o?: Parameters<typeof toonMat>[1]) => {
@@ -1157,9 +1160,18 @@ export class CharacterView {
   }
 
   dispose(): void {
+    // Everything built for this figure goes: weapons, bow strings and the glint included. The ink
+    // and blob materials and the glint picture are shared by all figures.
     this.root.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.geometry !== BLOB_GEO) mesh.geometry.dispose();
+      const d = o as THREE.Mesh;
+      if (d.geometry && d.geometry !== BLOB_GEO && !(o as THREE.Sprite).isSprite) d.geometry.dispose();
+      if (o.name === 'ink' || !d.material) return;
+      for (const m of Array.isArray(d.material) ? d.material : [d.material]) {
+        if (m === BLOB_MAT) continue;
+        const map = (m as THREE.MeshToonMaterial).map;
+        if (map && map !== this.glintTex) map.dispose();
+        m.dispose();
+      }
     });
     for (const m of this.mats) m.dispose();
     for (const t of this.textures) t.dispose();

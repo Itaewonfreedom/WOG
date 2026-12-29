@@ -47,6 +47,8 @@ interface Item {
   mesh: THREE.Mesh;
   mat: THREE.ShaderMaterial;
   used: boolean;
+  /** 0 waiting its turn … 1 the next blow to land (eased, so the hand-over is not a jump). */
+  k: number;
 }
 
 /**
@@ -79,7 +81,7 @@ export class TimingRings {
       mesh.renderOrder = 50;
       mesh.frustumCulled = false;
       this.group.add(mesh);
-      it = { mesh, mat, used: false };
+      it = { mesh, mat, used: false, k: -1 };
       this.items.set(id, it);
     }
     return it;
@@ -89,7 +91,7 @@ export class TimingRings {
    * `rootOf` gives the drawn (interpolated) position of a fighter; `frameHeight` is the height
    * of the rendered frame in dots (lines stay about 1½ dots wide at any distance).
    */
-  update(w: World, camera: THREE.PerspectiveCamera, frameHeight: number, rootOf: (id: number) => THREE.Vector3 | null): void {
+  update(w: World, camera: THREE.PerspectiveCamera, frameHeight: number, rootOf: (id: number) => THREE.Vector3 | null, dt = 1 / 60): void {
     for (const it of this.items.values()) it.used = false;
     const p11 = camera.projectionMatrix.elements[5];
     // The blow that lands first owns the full-size ring; later ones wait as a smaller, fainter one.
@@ -97,7 +99,8 @@ export class TimingRings {
     let soonest = Infinity;
     for (const f of w.fighters) {
       const tg = attackTelegraph(w, f, w.alpha - 1, this.tg);
-      if (tg && tg.left < soonest) {
+      // (a blow frozen on its contact is over: the next one takes the lead)
+      if (tg && tg.left < soonest && !(w.hitstop > 0 && tg.left <= 0.01)) {
         soonest = tg.left;
         this.firstId = f.id;
       }
@@ -111,9 +114,12 @@ export class TimingRings {
       const it = this.item(f.id);
       it.used = true;
       const first = f.id === this.firstId;
-      let size = R_MAX * f.size * (first ? 1 : 0.6);
+      const goal = first ? 1 : 0;
+      if (it.k < 0) it.k = goal;
+      else it.k += Math.max(-dt * 8, Math.min(dt * 8, goal - it.k));
+      let size = R_MAX * f.size * (0.6 + 0.4 * it.k);
       it.mesh.visible = true;
-      it.mesh.position.set(root.x, 1.05 * f.size, root.z);
+      it.mesh.position.set(root.x, root.y + 1.05 * f.size, root.z);
       // An attacker outside the view: its ring slides to the screen edge on that side (smaller),
       // so a blow from behind or from the flank is never unannounced.
       const v = this.pos.copy(it.mesh.position).applyMatrix4(this.inv.copy(camera.matrixWorld).invert());
@@ -151,13 +157,14 @@ export class TimingRings {
       u.uIssen.value = Math.max(0, tg.issenBand - VISUAL_LEAD / lead);
       (u.uColor.value as THREE.Color).copy(COLORS[tg.grade]);
       // Fade in over the first few ticks the ring exists.
-      u.uAlpha.value = Math.min(1, (lead - tg.left) / 4 + 0.35) * (first ? 1 : 0.6);
+      u.uAlpha.value = Math.min(1, (lead - tg.left) / 4 + 0.35) * (0.6 + 0.4 * it.k);
       const dist = this.pos.copy(it.mesh.position).sub(camera.position).length();
       const dot = (2 * dist) / (p11 * frameHeight);
       u.uLine.value = Math.min(0.08, (1.5 * dot) / 2 / size);
     }
     for (const [id, it] of this.items) {
       if (it.used) continue;
+      it.k = -1;
       // Views come and go with the fighters: drop rings of fighters that no longer exist.
       if (!w.get(id)) {
         this.group.remove(it.mesh);

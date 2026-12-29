@@ -269,21 +269,22 @@ export class World {
     const held = this.hitstop > 0;
     let ts = 1;
     for (const s of this.slowmos) {
-      if (held) break;
-      s.left -= realDt;
+      if (!held) s.left -= realDt;
       ts = Math.min(ts, s.scale);
     }
     this.slowmos = this.slowmos.filter((s) => s.left > 0);
     if (this.ps.focusing) {
-      if (!held) ts = Math.min(ts, T.focusScale);
+      ts = Math.min(ts, T.focusScale);
       this.ps.resolve = Math.max(0, this.ps.resolve - T.focusDrainPerSec * realDt);
       if (this.ps.resolve <= 0) this.ps.focusing = false;
     }
-    if (this.ps.dodgeAimSlowmo > 0 && this.player.act.kind === 'aim' && !held) {
+    if (this.ps.dodgeAimSlowmo > 0 && this.player.act.kind === 'aim') {
       ts = Math.min(ts, 0.4);
-      this.ps.dodgeAimSlowmo -= realDt;
+      if (!held) this.ps.dodgeAimSlowmo -= realDt;
     }
+    // What sound, camera and wind follow: steady through the freeze (no blip on every blow).
     this.timeScale = ts;
+    if (held) ts = 1;
     this.stats.time += realDt;
 
     this.acc += realDt * ts;
