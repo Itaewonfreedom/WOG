@@ -70,6 +70,8 @@ interface FootState {
   stride: boolean;
   /** …that started off the beat and has to find back to it. */
   offBeat: boolean;
+  /** Cycles left until the beat an off-beat stride lands on (−1: not chosen yet). */
+  due: number;
   pitch: number;
   cur: THREE.Vector3;
   curYaw: number;
@@ -98,6 +100,7 @@ function newFoot(): FootState {
     skew: 1,
     stride: false,
     offBeat: false,
+    due: -1,
     aim: null,
     late: false,
     pitch: 0,
@@ -410,10 +413,15 @@ export class FootPlanter {
         for (const i of FEET) {
           const f = this.feet[i];
           if (!f.swinging || !f.stride) continue;
-          // A stride that had to start early still lands on its beat.
-          const beat = (((i === 0 ? 0 : 0.5) + p.swing - this.phase + 2) % 1) / cyc;
-          const due = beat > swing + 0.3 / cyc ? 0 : beat;
-          f.dur = f.offBeat ? Math.max(swing * 0.6, Math.min(swing * 1.45, due / Math.max(0.02, 1 - f.u))) : swing;
+          // A stride that had to start off the beat lands on one: which one is settled as it starts
+          // (this one, or — lifted far too early — the next, with a longer stride).
+          if (f.offBeat) {
+            if (f.due < 0) {
+              f.due = (((i === 0 ? 0 : 0.5) + p.swing - this.phase + 2) % 1);
+              if (f.due < p.swing * 0.5) f.due += 1;
+            } else f.due = Math.max(0, f.due - dt * cyc);
+            f.dur = Math.max(swing * 0.6, Math.min(swing * 1.5, f.due / cyc / Math.max(0.02, 1 - f.u)));
+          } else f.dur = swing;
           f.ahead = ahead;
           f.lift += (p.lift - f.lift) * (1 - Math.exp(-dt * 12));
         }
@@ -531,6 +539,7 @@ export class FootPlanter {
           const f = this.feet[i];
           f.stride = true;
           f.offBeat = true;
+          f.due = -1;
           f.skew = 0.6;
           f.lift = p.lift;
           f.dur = p.swing / cyc;

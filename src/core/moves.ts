@@ -9,6 +9,39 @@ function mk(m: MoveInit): MoveDef {
   return { chainFrom: endActive, cancelFrom: endActive + 2, ...m };
 }
 
+/**
+ * How far apart (edge to edge, m) attacker and target should be when the blow lands, so that the
+ * blade that is drawn really meets the body. Lunges aim for this; the hit shapes are wider.
+ */
+export function contactGap(m: MoveDef): number {
+  const thrust = m.type === 'thrust';
+  switch (m.id.slice(0, 2)) {
+    case 'r_':
+      return m.type === 'blunt' ? 0.15 : thrust ? 0.46 : 0.3;
+    case 'ar':
+      return 0.7;
+    case 'sp':
+      return 1.4;
+    case 'sh':
+      return m.type === 'blunt' ? 0.25 : 0.7;
+    case 'du':
+      return 0.26;
+    case 'ac':
+      return 0.12;
+    case 'bo':
+      return thrust ? 0.65 : 0.55;
+    default:
+      return thrust ? 0.55 : 0.45;
+  }
+}
+
+/** Ticks of an attack during which the body travels: [from, to]. It arrives with the blade; a
+ *  long wind-up is held on the spot and the lunge bursts out of it. */
+export function lungeWindow(m: MoveDef, lunge: number): [number, number] {
+  const len = m.startup > 20 ? Math.min(m.startup, m.id === 'du_leap' ? 22 : 9 + lunge * 6.5) : m.startup;
+  return [m.startup - len, m.startup];
+}
+
 const arc = (range: number, halfDeg: number) => ({ kind: 'arc' as const, range, halfAngle: halfDeg * DEG });
 const line = (range: number, width: number) => ({ kind: 'line' as const, range, width });
 
@@ -49,13 +82,13 @@ const PLAYER: MoveDef[] = [
 // ─────────────────────────────────────────────────────────────────────────────
 const ENEMY: MoveDef[] = [
   // 낭인 검사 (katana)
-  mk({ id: 'ro_cut1', name: '내려베기', type: 'slash', startup: 40, active: 4, recovery: 24, damage: 12, posture: 18, shape: arc(2.5, 60), lunge: 1.4, trackUntil: 28, next: { slash: 'ro_cut2' } }),
+  mk({ id: 'ro_cut1', name: '내려베기', type: 'slash', startup: 40, active: 4, recovery: 24, damage: 12, posture: 18, shape: arc(2.5, 60), lunge: 1.9, trackUntil: 28, next: { slash: 'ro_cut2' } }),
   mk({ id: 'ro_cut2', name: '되베기', type: 'slash', startup: 34, active: 4, recovery: 26, damage: 12, posture: 18, shape: arc(2.5, 70), lunge: 1.0, trackUntil: 22 }),
   mk({ id: 'ro_lunge', name: '돌진 찌르기', type: 'thrust', startup: 48, active: 5, recovery: 32, damage: 20, posture: 25, shape: line(3.8, 0.7), lunge: 3.4, unblockable: 'blue', trackUntil: 36 }),
   mk({ id: 'ro_feint', name: '허초', type: 'slash', startup: 26, active: 0, recovery: 10, damage: 0, posture: 0, shape: arc(0, 0), lunge: 0.4, feint: true }),
 
   // 방패 무사
-  mk({ id: 'sh_stab', name: '방패 뒤 찌르기', type: 'thrust', startup: 40, active: 4, recovery: 22, damage: 11, posture: 16, shape: line(2.7, 0.6), lunge: 1.0, trackUntil: 28 }),
+  mk({ id: 'sh_stab', name: '방패 뒤 찌르기', type: 'thrust', startup: 40, active: 4, recovery: 22, damage: 11, posture: 16, shape: line(2.7, 0.6), lunge: 1.4, trackUntil: 28 }),
   mk({ id: 'sh_charge', name: '방패 돌격', type: 'blunt', startup: 48, active: 7, recovery: 30, damage: 16, posture: 38, shape: line(2.3, 1.3), lunge: 3.6, unblockable: 'blue', trackUntil: 36, hyperArmor: true }),
 
   // 창병 (yari)
@@ -64,12 +97,12 @@ const ENEMY: MoveDef[] = [
   mk({ id: 'sp_sweep', name: '창 휩쓸기', type: 'slash', startup: 52, active: 6, recovery: 34, damage: 22, posture: 30, shape: arc(4.1, 110), lunge: 0.4, unblockable: 'red', trackUntil: 40 }),
 
   // 갑주 무사 (nodachi)
-  mk({ id: 'ar_cleave', name: '대도 내려치기', type: 'slash', startup: 46, active: 5, recovery: 34, damage: 24, posture: 40, shape: arc(3.0, 50), lunge: 1.4, hyperArmor: true, trackUntil: 34 }),
+  mk({ id: 'ar_cleave', name: '대도 내려치기', type: 'slash', startup: 46, active: 5, recovery: 34, damage: 24, posture: 40, shape: arc(3.0, 50), lunge: 1.8, hyperArmor: true, trackUntil: 34 }),
   mk({ id: 'ar_sweep', name: '대도 휘두르기', type: 'slash', startup: 50, active: 7, recovery: 36, damage: 26, posture: 40, shape: arc(3.1, 120), lunge: 0.8, unblockable: 'blue', hyperArmor: true, trackUntil: 38 }),
   mk({ id: 'ar_crush', name: '투구 깨기', type: 'slash', startup: 58, active: 6, recovery: 42, damage: 34, posture: 60, shape: arc(2.9, 45), lunge: 2.4, unblockable: 'red', hyperArmor: true, trackUntil: 46 }),
 
   // 쌍검 시노비
-  mk({ id: 'du_f1', name: '쌍검 연참', type: 'slash', startup: 38, active: 3, recovery: 12, damage: 8, posture: 10, shape: arc(2.1, 70), lunge: 1.4, trackUntil: 26, next: { slash: 'du_f2' } }),
+  mk({ id: 'du_f1', name: '쌍검 연참', type: 'slash', startup: 38, active: 3, recovery: 12, damage: 8, posture: 10, shape: arc(2.1, 70), lunge: 1.7, trackUntil: 26, next: { slash: 'du_f2' } }),
   mk({ id: 'du_f2', name: '쌍검 연참', type: 'slash', startup: 32, active: 3, recovery: 12, damage: 8, posture: 10, shape: arc(2.1, 70), lunge: 0.8, trackUntil: 20, next: { slash: 'du_f3' } }),
   mk({ id: 'du_f3', name: '쌍검 연참', type: 'slash', startup: 32, active: 4, recovery: 24, damage: 10, posture: 12, shape: arc(2.2, 90), lunge: 0.8, trackUntil: 20 }),
   mk({ id: 'du_leap', name: '도약 베기', type: 'slash', startup: 46, active: 5, recovery: 28, damage: 18, posture: 26, shape: arc(2.3, 70), lunge: 4.2, unblockable: 'blue', trackUntil: 34 }),
@@ -77,10 +110,10 @@ const ENEMY: MoveDef[] = [
 
   // 궁수
   mk({ id: 'ac_shot', name: '활 사격', type: 'thrust', startup: 64, active: 1, recovery: 26, damage: 14, posture: 14, shape: line(0, 0), lunge: 0, projectile: 'arrow', trackUntil: 52 }),
-  mk({ id: 'ac_knife', name: '단도 베기', type: 'slash', startup: 38, active: 3, recovery: 20, damage: 7, posture: 10, shape: arc(1.9, 70), lunge: 1.0, trackUntil: 26 }),
+  mk({ id: 'ac_knife', name: '단도 베기', type: 'slash', startup: 38, active: 3, recovery: 20, damage: 7, posture: 10, shape: arc(1.9, 70), lunge: 1.4, trackUntil: 26 }),
 
   // 대장 (boss)
-  mk({ id: 'bo_c1', name: '연참', type: 'slash', startup: 40, active: 4, recovery: 16, damage: 14, posture: 20, shape: arc(2.7, 70), lunge: 1.6, trackUntil: 28, next: { slash: 'bo_c2' } }),
+  mk({ id: 'bo_c1', name: '연참', type: 'slash', startup: 40, active: 4, recovery: 16, damage: 14, posture: 20, shape: arc(2.7, 70), lunge: 2.0, trackUntil: 28, next: { slash: 'bo_c2' } }),
   mk({ id: 'bo_c2', name: '연참', type: 'slash', startup: 32, active: 4, recovery: 16, damage: 14, posture: 20, shape: arc(2.7, 80), lunge: 1.2, trackUntil: 20, next: { slash: 'bo_c3' } }),
   mk({ id: 'bo_c3', name: '연참 마무리', type: 'thrust', startup: 36, active: 4, recovery: 28, damage: 18, posture: 26, shape: line(3.4, 0.7), lunge: 2.0, trackUntil: 24, unblockable: 'blue' }),
   mk({ id: 'bo_lunge', name: '섬광 찌르기', type: 'thrust', startup: 46, active: 5, recovery: 30, damage: 22, posture: 30, shape: line(4.2, 0.7), lunge: 3.8, unblockable: 'blue', trackUntil: 34 }),

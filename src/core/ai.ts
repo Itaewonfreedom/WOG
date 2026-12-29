@@ -3,7 +3,7 @@
 
 import type { Fighter } from './fighter';
 import { add, fromYaw, len, norm, scale, sub, turnToward, type Vec2 } from './math';
-import { getMove } from './moves';
+import { getMove, contactGap } from './moves';
 import { flightTicks, ticksToContact } from './telegraph';
 import { T } from './tuning';
 import type { Brain, EnemyMoveChoice, MoveDef } from './types';
@@ -339,7 +339,7 @@ export function startEnemyAttack(w: World, e: Fighter, m: MoveDef): void {
   const arch = e.arch!;
   e.yaw = turnToward(e.yaw, e.yawTo(p.pos), 0.6);
   const gap = e.gapTo(p);
-  const lunge = Math.max(0, Math.min(m.lunge, gap - m.shape.range * 0.55 + 0.3));
+  const lunge = Math.max(0, Math.min(m.lunge, gap - contactGap(m)));
   e.set('attack', m.startup + m.active + m.recovery, { move: m, hit: new Set(), targetId: p.id, lunge });
   if (!m.next?.slash && !m.feint) {
     b.token = false;

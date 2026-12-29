@@ -61,6 +61,11 @@ export function ankleOffset(p: number, out: { f: number; y: number }): { f: numb
   return out;
 }
 
+/** Spear: the shaft slides through the lead hand — wide apart drawn back, close at full reach. */
+export function yariGrip(handZ: number): number {
+  return 0.6 - 0.28 * Math.max(0, Math.min(1, (handZ + 0.4) / 0.8));
+}
+
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export function basePose(): Pose {

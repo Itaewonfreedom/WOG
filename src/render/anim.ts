@@ -12,7 +12,7 @@ import { drawInfo } from '../core/bow';
 import { T } from '../core/tuning';
 import type { AttackType, MoveDef } from '../core/types';
 import { FINISHER_TL, GALE_TL, ISSEN_TL, galeLocal, swingTimeline, type FinisherTimeline, type SwingTimeline } from '../core/timeline';
-import { applyKey, basePose, clonePose, lerpPose, lerpPoseParts, slerpDir, type Key, type Pose } from './pose';
+import { applyKey, basePose, clonePose, lerpPose, lerpPoseParts, slerpDir, type Key, type Pose, yariGrip } from './pose';
 import { FootPlanter, type FeetMode, type StepParams } from './feet';
 import type { CharKind } from './character';
 
@@ -91,24 +91,24 @@ const RANGER: Record<string, Swing> = {
     follow: { hand: [0.4, 1.2, 0.25], blade: [0.95, 0.05, -0.2], edge: [0, 1, 0], torso: 0.85, lhand: [0.35, 1.0, -0.15], step: 0.4, pelvisY: 0.84 },
   },
   r_s4: {
-    windup: { hand: [-0.5, 1.2, -0.1], blade: [-0.9, 0.05, -0.4], edge: [0, 1, 0], torso: -0.3, lhand: [0.3, 1.2, 0.2], pelvisY: 0.82, step: 0.2 },
-    strike: { hand: [-0.56, 1.15, 0.12], blade: [-1, 0, 0.15], edge: [0, 1, 0], torso: 0, lean: 0.1, pelvisY: 0.8, lhand: [0.4, 1.25, 0.0] },
-    follow: { hand: [0.1, 1.15, 0.5], blade: [0.6, 0, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.15, pelvisY: 0.8, step: 0.3 },
+    windup: { hand: [-0.42, 1.15, -0.16], blade: [-0.8, 0.05, -0.6], edge: [0, 1, 0], torso: -0.95, lhand: [0.22, 1.2, 0.38], pelvisY: 0.81, step: 0.12 },
+    strike: { hand: [-0.52, 1.13, 0.2], blade: [-1, 0, 0.25], edge: [0, 1, 0], torso: -0.1, lean: 0.14, pelvisY: 0.79, step: 0.34, lhand: [0.36, 1.2, 0.05] },
+    follow: { hand: [0.14, 1.08, 0.48], blade: [0.7, -0.1, 0.9], edge: [0, 1, 0], torso: 0.6, lean: 0.24, pelvisY: 0.76, step: 0.42 },
   },
   r_t1: {
-    windup: { hand: [-0.24, 1.08, -0.08], blade: [0.02, 0.06, 1], edge: [0, 1, 0], torso: -0.35, lhand: [0.22, 1.2, 0.35], pelvisY: 0.87, step: 0.1 },
+    windup: { hand: [-0.3, 1.0, 0.0], blade: [0.04, 0.1, 1], edge: [0, 1, 0], torso: -0.6, lhand: [0.2, 1.22, 0.42], pelvisY: 0.86, step: 0.08 },
     strike: { hand: [-0.06, 1.24, 0.56], blade: [0.02, 0.02, 1], edge: [0, 1, 0], torso: 0.15, lean: 0.25, step: 0.42, pelvisY: 0.84, lhand: [0.28, 1.08, 0.05] },
     follow: { hand: [-0.06, 1.24, 0.56], blade: [0.02, 0.02, 1], edge: [0, 1, 0], torso: 0.15, lean: 0.25, step: 0.42, pelvisY: 0.84, lhand: [0.28, 1.08, 0.05] },
   },
   r_t2: {
-    windup: { hand: [-0.2, 1.2, 0.0], blade: [0.04, 0.02, 1], edge: [0, 1, 0], torso: -0.25, lhand: [0.24, 1.2, 0.35], pelvisY: 0.86, step: 0.05 },
-    strike: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.25, step: -0.6, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
-    follow: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.2, lean: 0.25, step: -0.6, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
+    windup: { hand: [-0.3, 1.05, 0.02], blade: [0.05, 0.06, 1], edge: [0, 1, 0], torso: -0.5, lhand: [0.2, 1.22, 0.42], pelvisY: 0.86, step: 0.24 },
+    strike: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.22, lean: 0.25, step: 0.4, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
+    follow: { hand: [-0.02, 1.3, 0.56], blade: [0.05, -0.02, 1], edge: [0, 1, 0], torso: 0.22, lean: 0.25, step: 0.4, pelvisY: 0.84, lhand: [0.3, 1.1, 0.0] },
   },
   r_t3: {
-    windup: { hand: [-0.3, 1.1, -0.2], blade: [0, 0.05, 1], edge: [0, 1, 0], torso: -0.55, lean: -0.05, lhand: [0.22, 1.25, 0.38], pelvisY: 0.84, step: -0.15 },
-    strike: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.25, lean: 0.35, step: 0.62, pelvisY: 0.76, lhand: [0.3, 1.05, -0.1] },
-    follow: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.25, lean: 0.35, step: 0.62, pelvisY: 0.76, lhand: [0.3, 1.05, -0.1] },
+    windup: { hand: [-0.34, 0.98, -0.08], blade: [0.04, 0.1, 1], edge: [0, 1, 0], torso: -0.85, lean: -0.05, lhand: [0.18, 1.25, 0.46], pelvisY: 0.83, step: 0.05 },
+    strike: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.28, lean: 0.34, step: 0.44, pelvisY: 0.78, lhand: [0.3, 1.05, -0.1] },
+    follow: { hand: [-0.02, 1.2, 0.58], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.28, lean: 0.34, step: 0.44, pelvisY: 0.78, lhand: [0.3, 1.05, -0.1] },
   },
   r_st: {
     windup: { hand: [0.05, 1.45, 0.2], blade: [-0.1, -0.35, 1], edge: [0, 1, 0], torso: 0.3, lhand: [0.3, 1.05, 0.05], step: 0.25 },
@@ -122,13 +122,13 @@ const RANGER: Record<string, Swing> = {
   },
   r_hs: {
     windup: { hand: [-0.1, 1.85, -0.05], blade: [0, 0.35, -1], edge: [1, 0, 0], torso: -0.2, lean: -0.12, lhand: [0.25, 1.35, 0.2], pelvisY: 0.86, step: 0.15 },
-    strike: { hand: [-0.05, 1.12, 0.56], blade: [0, -0.3, 1], edge: [1, 0, 0], torso: 0, lean: 0.3, step: 0.5, pelvisY: 0.8, lhand: [0.3, 1.0, 0.0] },
-    follow: { hand: [-0.05, 0.8, 0.45], blade: [0, -0.9, 0.35], edge: [1, 0, 0], torso: 0, lean: 0.45, step: 0.55, pelvisY: 0.76, lhand: [0.32, 0.95, -0.05] },
+    strike: { hand: [-0.05, 1.12, 0.56], blade: [0, -0.3, 1], edge: [1, 0, 0], torso: 0, lean: 0.3, step: 0.4, pelvisY: 0.8, lhand: [0.3, 1.0, 0.0] },
+    follow: { hand: [-0.05, 0.8, 0.45], blade: [0, -0.9, 0.35], edge: [1, 0, 0], torso: 0, lean: 0.42, step: 0.42, pelvisY: 0.77, lhand: [0.32, 0.95, -0.05] },
   },
   r_ht: {
-    windup: { hand: [-0.32, 1.1, -0.3], blade: [0, 0.08, 1], edge: [0, 1, 0], torso: -0.7, lean: -0.05, lhand: [0.2, 1.25, 0.4], pelvisY: 0.82, step: 0.25 },
-    strike: { hand: [0, 1.2, 0.6], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.3, lean: 0.4, step: 0.7, pelvisY: 0.74, lhand: [0.32, 1.02, -0.12] },
-    follow: { hand: [0, 1.2, 0.6], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.3, lean: 0.4, step: 0.7, pelvisY: 0.74, lhand: [0.32, 1.02, -0.12] },
+    windup: { hand: [-0.36, 0.98, -0.12], blade: [0.04, 0.1, 1], edge: [0, 1, 0], torso: -1.0, lean: -0.05, lhand: [0.16, 1.25, 0.48], pelvisY: 0.82, step: 0.15 },
+    strike: { hand: [0, 1.2, 0.6], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.32, lean: 0.38, step: 0.48, pelvisY: 0.77, lhand: [0.32, 1.02, -0.12] },
+    follow: { hand: [0, 1.2, 0.6], blade: [0, 0, 1], edge: [0, 1, 0], torso: 0.32, lean: 0.38, step: 0.48, pelvisY: 0.77, lhand: [0.32, 1.02, -0.12] },
   },
   r_bash: {
     windup: { lhand: [0.28, 1.15, 0.05], lblade: [0.3, 0, 1], torso: 0.45, hand: [-0.3, 1.05, 0.05], pelvisY: 0.87, step: 0.1 },
@@ -176,11 +176,20 @@ const KATANA: Record<string, Swing> = {
   },
 };
 
+/** The great sword is lifted higher, comes round slower and carries the body down with it. */
+const NODACHI: Record<string, Swing> = {
+  overhead: {
+    windup: { hand: [-0.05, 1.9, -0.16], blade: [0, 0.35, -1], edge: [1, 0, 0], torso: -0.15, lean: -0.2, step: 0.02, pelvisY: 0.85 },
+    strike: { hand: [0, 1.2, 0.52], blade: [0, -0.05, 1], edge: [1, 0, 0], lean: 0.3, step: 0.42, pelvisY: 0.8 },
+    follow: { hand: [0.05, 0.7, 0.45], blade: [0.05, -0.85, 0.5], edge: [1, 0, 0], lean: 0.48, step: 0.45, pelvisY: 0.73 },
+  },
+};
+
 const SPEAR: Record<string, Swing> = {
   thrust: {
-    windup: { hand: [-0.2, 1.05, -0.35], blade: [0.03, 0.08, 1], edge: [0, 1, 0], torso: -0.45, pelvisY: 0.86, step: 0.15 },
-    strike: { hand: [-0.05, 1.15, 0.45], blade: [0, 0, 1], edge: [0, 1, 0], torso: -0.05, lean: 0.25, step: 0.45, pelvisY: 0.82 },
-    follow: { hand: [-0.05, 1.15, 0.45], blade: [0, 0, 1], edge: [0, 1, 0], torso: -0.05, lean: 0.25, step: 0.45, pelvisY: 0.82 },
+    windup: { hand: [-0.27, 1.02, -0.46], blade: [0.05, 0.1, 1], edge: [0, 1, 0], torso: -0.95, lean: -0.08, pelvisY: 0.82, step: 0.02 },
+    strike: { hand: [-0.12, 1.12, 0.34], blade: [0.02, 0.02, 1], edge: [0, 1, 0], torso: 0.1, lean: 0.26, step: 0.44, pelvisY: 0.81 },
+    follow: { hand: [-0.12, 1.12, 0.34], blade: [0.02, 0.02, 1], edge: [0, 1, 0], torso: 0.1, lean: 0.26, step: 0.44, pelvisY: 0.81 },
   },
   sweep: {
     windup: { hand: [-0.3, 1.0, 0.1], blade: [-1, -0.1, 0.45], edge: [0, 1, 0], torso: -1.0, pelvisY: 0.82, step: 0.2 },
@@ -191,12 +200,12 @@ const SPEAR: Record<string, Swing> = {
 
 const SHIELD: Record<string, Swing> = {
   stab: {
-    windup: { hand: [-0.28, 1.35, -0.15], blade: [0.02, -0.04, 1], torso: -0.1, lean: 0.05, step: 0.1 },
-    strike: { hand: [-0.16, 1.3, 0.55], blade: [0.03, -0.05, 1], torso: 0.1, lean: 0.2, step: 0.35, pelvisY: 0.83 },
-    follow: { hand: [-0.16, 1.3, 0.55], blade: [0.03, -0.05, 1], torso: 0.1, lean: 0.2, step: 0.35, pelvisY: 0.83 },
+    windup: { hand: [-0.3, 1.42, -0.34], blade: [0.02, -0.08, 1], torso: -0.65, lean: -0.06, pelvisY: 0.82, lhand: [0.1, 1.05, 0.46], step: 0.05 },
+    strike: { hand: [-0.16, 1.3, 0.55], blade: [0.03, -0.05, 1], torso: 0.35, lean: 0.26, step: 0.42, pelvisY: 0.82 },
+    follow: { hand: [-0.16, 1.3, 0.55], blade: [0.03, -0.05, 1], torso: 0.35, lean: 0.26, step: 0.42, pelvisY: 0.82 },
   },
   charge: {
-    windup: { lhand: [0.12, 1.05, 0.3], hand: [-0.3, 1.3, -0.05], lean: -0.05, pelvisY: 0.84, step: 0.05 },
+    windup: { lhand: [0.08, 1.15, 0.3], hand: [-0.3, 1.25, -0.1], lean: 0.18, pelvisY: 0.76, step: -0.03, torso: 0.3 },
     strike: { lhand: [0.05, 1.1, 0.55], hand: [-0.3, 1.25, 0.1], lean: 0.4, pelvisY: 0.78, step: 0.5 },
     follow: { lhand: [0.05, 1.1, 0.55], hand: [-0.3, 1.25, 0.1], lean: 0.4, pelvisY: 0.78, step: 0.5 },
   },
@@ -219,7 +228,7 @@ const DUAL: Record<string, Swing> = {
     follow: { hand: [0.25, 0.9, 0.35], blade: [0.7, -0.7, 0.2], lhand: [-0.25, 0.9, 0.35], lblade: [-0.7, -0.7, 0.2], lean: 0.35, pelvisY: 0.78, step: 0.4 },
   },
   leap: {
-    windup: { hand: [-0.25, 1.75, -0.05], blade: [-0.2, 0.7, -0.6], lhand: [0.25, 1.75, -0.05], lblade: [0.2, 0.7, -0.6], lean: -0.15, pelvisY: 1.35, step: 0.3 },
+    windup: { hand: [-0.42, 0.95, -0.22], blade: [-0.3, -0.3, -1], lhand: [0.42, 0.95, -0.22], lblade: [0.3, -0.3, -1], lean: 0.34, pelvisY: 0.64, step: 0.12 },
     strike: { hand: [-0.1, 1.05, 0.5], blade: [0.1, -0.5, 0.9], lhand: [0.1, 1.05, 0.5], lblade: [-0.1, -0.5, 0.9], lean: 0.4, pelvisY: 0.78, step: 0.45 },
     follow: { hand: [-0.1, 0.85, 0.45], blade: [0.1, -0.85, 0.4], lhand: [0.1, 0.85, 0.45], lblade: [-0.1, -0.85, 0.4], lean: 0.45, pelvisY: 0.72, step: 0.45 },
   },
@@ -236,9 +245,17 @@ const ARCHER_KNIFE: Swing = {
   follow: { bow: 0, hand: [0.25, 1.0, 0.3], blade: [0.8, -0.3, 0.2], torso: 0.4, lean: 0.2, step: 0.3 },
 };
 
+/** After a thrust the arm gives, and draws the point back out. */
+for (const sw of [...Object.values(RANGER), KATANA.thrust, SPEAR.thrust, SHIELD.stab]) {
+  const a = sw.strike.hand;
+  const b = sw.follow.hand;
+  if (!a || !b || a[2] !== b[2] || sw === RANGER.r_bash) continue;
+  sw.follow = { ...sw.follow, hand: [a[0] - 0.06, a[1] - 0.06, a[2] - 0.2], lean: (sw.follow.lean ?? 0) - 0.1 };
+}
+
 /** The hips drive the cut: a third of every authored torso turn comes from the pelvis (the feet
  *  pivot with it), the rest from the waist. */
-for (const table of [RANGER, KATANA, SPEAR, SHIELD, DUAL, { knife: ARCHER_KNIFE }] as Record<string, Swing>[])
+for (const table of [RANGER, KATANA, NODACHI, SPEAR, SHIELD, DUAL, { knife: ARCHER_KNIFE }] as Record<string, Swing>[])
   for (const sw of Object.values(table))
     for (const k of [sw.windup, sw.strike, sw.follow])
       if (k.torso !== undefined && k.pelvisYaw === undefined) {
@@ -251,6 +268,7 @@ function swingFor(fam: Family, m: MoveDef): Swing | null {
   const id = m.id;
   if (fam === 'katana' || fam === 'nodachi') {
     if (m.feint) return KATANA.feint;
+    if (id === 'ar_cleave') return NODACHI.overhead;
     if (id === 'ro_cut1' || id === 'ar_cleave' || id === 'bo_c1') return KATANA.overhead;
     if (id === 'ro_cut2' || id === 'bo_c2') return KATANA.rising;
     if (id === 'ar_sweep') return KATANA.horizontal;
@@ -303,7 +321,8 @@ interface Profile {
   pow: number;
 }
 function profileFor(m: MoveDef): Profile {
-  if (m.type === 'thrust') return { arc: false, pow: m.heavy ? 2.6 : 2.2 };
+  if (m.type === 'thrust') return { arc: false, pow: 1.5 };
+  if (m.id.startsWith('ar_')) return { arc: true, pow: 1.5 };
   if (m.type === 'blunt') return { arc: false, pow: 1.8 };
   return { arc: true, pow: m.heavy || m.finale ? 2.1 : 1.7 };
 }
@@ -313,7 +332,7 @@ const K = {
   guardRanger: { hand: [-0.3, 1.02, 0.08], blade: [0.1, 0.7, 0.7], lhand: [0.03, 1.34, 0.5], lblade: [0.02, 0.1, 1], torso: -0.3, lean: 0.14, pelvisY: 0.82, step: 0.2, headPitch: 0.12, head: 0.2 } as Key,
   parryKatana: { hand: [-0.16, 1.5, 0.3], blade: [0.3, 0.12, 1], edge: [0, 1, 0], torso: -0.25, lean: 0.08, pelvisY: 0.84, step: 0.25, head: 0.2 } as Key,
   guardKatana: { hand: [-0.12, 1.32, 0.38], blade: [0.95, 0.35, 0.15], edge: [0, 1, 0], lean: -0.05, pelvisY: 0.86, step: 0.1 } as Key,
-  deflectUp: { hand: [-0.3, 1.05, 0.1], blade: [0.1, 0.6, 0.7], lhand: [0.22, 1.42, 0.52], lblade: [0.55, 0.35, 1], torso: -0.15, lean: -0.02, pelvisY: 0.86, step: 0.15 } as Key,
+  deflectUp: { hand: [-0.36, 1.0, -0.06], blade: [-0.1, 0.4, 0.9], lhand: [0.34, 1.5, 0.52], lblade: [0.8, 0.45, 0.6], torso: 0.36, pelvisYaw: 0.14, lean: 0.12, pelvisY: 0.84, step: 0.28, headPitch: 0.05 } as Key,
   flowR: { hand: [-0.36, 1.08, -0.1], blade: [-0.2, -0.2, -1], lhand: [0.3, 1.32, 0.38], lblade: [0.8, 0.25, 0.7], torso: 0.5, lean: 0.2, pelvisY: 0.8, step: 0.2, roll: -0.12 } as Key,
   flowL: { hand: [-0.36, 1.08, -0.1], blade: [-0.2, -0.2, -1], lhand: [0.3, 1.32, 0.38], lblade: [-0.4, 0.25, 0.7], torso: -0.5, lean: 0.2, pelvisY: 0.8, step: 0.2, roll: 0.12 } as Key,
   recoil: { hand: [-0.32, 1.72, -0.12], blade: [-0.2, 0.8, -0.6], lhand: [0.35, 1.2, 0.05], lean: -0.32, pelvisY: 0.84, headPitch: -0.2, torso: -0.3, step: -0.05 } as Key,
@@ -408,6 +427,8 @@ const _vel = new THREE.Vector3();
 const AIM_ANCHOR = new THREE.Vector3();
 const ARCHER_HAND_START = new THREE.Vector3(0.05, 1.48, 0.46);
 const ARCHER_HAND_ANCHOR = new THREE.Vector3(-0.08, 1.55, 0.02);
+/** Hilt to point (m) of what each kind of fighter strikes with. */
+const BLADE: Record<Family, number> = { ranger: 0.7, katana: 0.83, nodachi: 1.12, yari: 1.8, shield: 1.12, dual: 0.55, archer: 0.26, dummy: 0 };
 const HIT_FLAIL_R = new THREE.Vector3(-0.45, 1.3, 0.0);
 const HIT_FLAIL_L = new THREE.Vector3(0.45, 1.25, 0.0);
 const HIT_GUT_R = new THREE.Vector3(-0.1, 1.02, 0.26);
@@ -420,6 +441,8 @@ interface HitInfo {
   pz: number;
   /** Sideways travel of the blade across the body (local x, −1..1). */
   lat: number;
+  /** Vertical travel of the blade (−1 cut down … 1 rising). */
+  vert: number;
   type: AttackType;
   heavy: boolean;
   /** Per-hit amplitude variation so repeated hits don't look identical. */
@@ -427,7 +450,7 @@ interface HitInfo {
 }
 
 /** A reaction without a recorded blow (e.g. a scripted stagger): struck from the front. */
-const DEFAULT_HIT: HitInfo = { px: 0, pz: -1, lat: 0, type: 'slash', heavy: false, amp: 1 };
+const DEFAULT_HIT: HitInfo = { px: 0, pz: -1, lat: 0, vert: 0, type: 'slash', heavy: false, amp: 1 };
 
 const GALE_MOVE: MoveDef = { id: 'r_gale_seg', name: '', type: 'slash', startup: GALE_TL.contact, active: 2, recovery: GALE_TL.seg - GALE_TL.contact - 2, damage: 0, posture: 0, shape: { kind: 'arc', range: 0, halfAngle: 0 }, lunge: 0, chainFrom: 0, cancelFrom: 0 };
 
@@ -533,7 +556,7 @@ export class Animator {
     if (fam === 'katana') p.handL.copy(p.handR).addScaledVector(p.bladeR, -0.2);
     else if (fam === 'nodachi') p.handL.copy(p.handR).addScaledVector(p.bladeR, -0.25);
     else if (fam === 'yari') {
-      p.handL.copy(p.handR).addScaledVector(p.bladeR, 0.55);
+      p.handL.copy(p.handR).addScaledVector(p.bladeR, yariGrip(p.handR.z));
       p.bladeL.copy(p.bladeR);
     }
   }
@@ -561,13 +584,22 @@ export class Animator {
     return Math.abs(dx) < 0.05 ? 0 : Math.sign(dx);
   }
 
+  /** Does the cut travel up (+1) or down (−1) through the target? */
+  liftSign(m: MoveDef): number {
+    if (m.type !== 'slash') return 0;
+    const sw = swingFor(this.family, m);
+    if (!sw || !sw.follow.hand || !sw.strike.hand) return 0;
+    const dy = sw.follow.hand[1] - sw.strike.hand[1];
+    return Math.abs(dy) < 0.12 ? 0 : Math.sign(dy);
+  }
+
   /** A blow landed on this fighter. `pushX/Z` and `lat` are in this character's local frame. */
-  onHit(f: Fighter, pushX: number, pushZ: number, lat: number, type: AttackType, heavy: boolean): void {
+  onHit(f: Fighter, pushX: number, pushZ: number, lat: number, type: AttackType, heavy: boolean, vert = 0): void {
     const l = Math.hypot(pushX, pushZ) || 1;
     // Deterministic per-hit variation (serial-based, so replays match).
     const h = Math.sin(f.serial * 12.9898 + f.id * 78.233) * 43758.5453;
     const amp = 0.85 + (h - Math.floor(h)) * 0.3;
-    this.hit = { px: pushX / l, pz: pushZ / l, lat, type, heavy, amp };
+    this.hit = { px: pushX / l, pz: pushZ / l, lat, vert, type, heavy, amp };
     this.hitAge = 0;
     this.hitSerial = f.serial;
   }
@@ -794,12 +826,36 @@ export class Animator {
     if (t < tl.followEnd) {
       // Follow-through: carries the speed out of contact, then brakes.
       const u = (t - tl.contact) / Math.max(1e-3, tl.followEnd - tl.contact);
+      if (this.blockedSerial === this.serial && !this.approachOn) return this.rebound(strike, follow, t - tl.contact, out);
       return lerpPoseParts(strike, follow, smooth(u * 1.2), easeOut(u), easeOut(u), out, pivot);
     }
     // Recovery: settle, then return to guard.
     const u = (t - tl.followEnd) / Math.max(1e-3, tl.end - tl.followEnd);
-    const r = clamp01((u - 0.2) / 0.8);
+    if (this.blockedSerial === this.serial && !this.approachOn) return lerpPose(this.rebound(strike, follow, tl.followEnd - tl.contact, _k4), this.stance, smooth(u), out);
+    // A thrust starts back at once; the great sword is dragged up after the body has risen.
+    const r = m.type === 'thrust' ? clamp01(u) : clamp01((u - 0.2) / 0.8);
+    if (m.id.startsWith('ar_')) return lerpPoseParts(follow, this.stance, smooth(u * 1.6), smooth(u * 1.2), smooth(clamp01((u - 0.15) / 0.85)), out, pivot);
     return lerpPoseParts(follow, this.stance, smooth(r * 1.15), smooth(r), smooth(r), out, pivot);
+  }
+
+  private blockedSerial = -1;
+  /** This fighter's blow was stopped by a raised guard: the blade springs back off it. */
+  onBlocked(f: Fighter): void {
+    if (f.act.kind === 'attack') this.blockedSerial = f.serial;
+  }
+
+  /** `k` ticks after a stopped blow: jarred back off the shield, held there for a moment. */
+  private rebound(strike: Pose, follow: Pose, k: number, out: Pose): Pose {
+    lerpPose(strike, follow, 0.12 * easeOut(k / 4), out);
+    const u = easeOut(k / 3);
+    out.handR.z -= 0.13 * u;
+    out.handR.y += 0.1 * u;
+    out.bladeR.y += 0.4 * u;
+    out.bladeR.normalize();
+    out.lean -= 0.1 * u;
+    out.pelvis.z -= 0.04 * u;
+    this.fixHands(out);
+    return out;
   }
 
   /** A melee attack's whole-body pose at time t (the swing, the spin, the leap). */
@@ -807,9 +863,20 @@ export class Animator {
     this.swingPose(sw, m, tl, t, entry, out, false, entryVel);
     if (m.id === 'r_s4') out.bodyYaw = smooth((t - SPIN_START(m)) / SPIN_LEN(m)) * Math.PI * 2;
     if (m.id === 'du_leap') {
-      // Arc through the air during the startup.
-      const u = clamp01(t / (m.startup + m.active));
-      out.pelvis.y += Math.sin(u * Math.PI) * 0.55;
+      // Crouches through the whole wind-up, springs, tucks in the air and lands with the cut.
+      const air = 20;
+      const u = clamp01((t - (m.startup - air)) / (air + 1));
+      const h = 4 * u * (1 - u);
+      if (h > 0) {
+        const lift = smooth(u * 5);
+        out.pelvis.y += (0.9 - out.pelvis.y) * lift * (1 - smooth((u - 0.8) / 0.2)) + 0.62 * h;
+        out.handR.y += (0.62 * h + 0.35 * lift * (1 - u)) ;
+        out.handL.y += (0.62 * h + 0.35 * lift * (1 - u));
+        out.footL.y = 0.62 * h + 0.3 * h;
+        out.footR.y = 0.62 * h + 0.36 * h;
+        out.footL.z += 0.08 * h;
+        out.footR.z -= 0.22 * h;
+      }
     }
     return out;
   }
@@ -833,6 +900,7 @@ export class Animator {
         if (fam === 'archer' && m.projectile) return this.archerShot(t, m, out);
         const tl = swingTl(m);
         this.attackPose(sw, m, tl, t, this.entry, out);
+        this.contactAim(f, w, m, sw, tl, t, out);
         // Fumikomi: the lead foot lifts and stamps down on the contact tick.
         if (!this.stepPlanned && !m.projectile && !m.feint && m.id !== 'du_leap' && m.id !== 'r_s4' && ((a.lunge ?? 0) > 0.3 || f.isPlayer)) {
           const lead = Math.min(tl.contact - 1, m.heavy || m.finale ? 12 : 9);
@@ -873,9 +941,14 @@ export class Animator {
         return out;
       }
       case 'deflect': {
-        const u = easeOut(t / 4);
-        const back = smooth((t - 6) / 8);
+        // The buckler snaps out and sweeps the blade aside, hips behind it; held a beat.
+        const u = easeOut(t / 2.5);
+        const back = smooth((t - 8) / 8);
         this.settle(this.kp(K.guardRanger), t, 6, _k1);
+        if (!this.stepPlanned) {
+          this.stepPlanned = true;
+          this.planter.planStep(0, 0.07, 0.05, this.kp(K.deflectUp).footL);
+        }
         return lerpPose(_k1, this.kp(K.deflectUp), u * (1 - back), out);
       }
       case 'flow':
@@ -917,7 +990,7 @@ export class Animator {
         // Quick step: sink and push off, body leads and the arms trail, then the knees catch it.
         const go = Math.sin(clamp01(u / 0.62) * Math.PI);
         const land = Math.sin(clamp01((u - 0.55) / 0.45) * Math.PI);
-        out.pelvis.y -= 0.1 * go + 0.13 * land;
+        out.pelvis.y -= 0.05 * go + 0.09 * land;
         out.lean += lz * 0.36 * go - lz * 0.16 * land + 0.08 * land;
         out.roll += -lx * 0.34 * go + lx * 0.14 * land;
         out.headPitch -= lz * 0.16 * go;
@@ -1022,7 +1095,7 @@ export class Animator {
     // The rear leg catches the weight: a step back along the push.
     const catchFoot = h.px > 0.5 ? out.footL : out.footR;
     catchFoot.x += h.px * (big ? 0.3 : 0.18) * u;
-    catchFoot.z += h.pz * (big ? 0.34 : 0.22) * u;
+    catchFoot.z += h.pz * (big ? 0.46 : 0.22) * u;
     if (h.type === 'thrust') {
       // Folds around the point.
       out.lean += 0.42 * amp * u;
@@ -1038,10 +1111,24 @@ export class Animator {
       // Twisted along the cut, head snapped, arms thrown.
       out.torsoYaw += h.lat * 0.75 * amp * u;
       out.headYaw += h.lat * 0.55 * u;
-      out.headPitch -= 0.38 * u;
+      out.headPitch -= 0.38 * u * (1 + h.vert * 0.4);
+      if (h.vert < 0) {
+        // Cut down: driven over the wound, chin to the chest.
+        out.lean += 0.62 * u * amp * Math.max(0.3, -h.pz);
+        out.pelvis.y -= 0.07 * u;
+        out.headPitch += 0.6 * u;
+        out.roll += (h.lat || 1) * 0.12 * u;
+      }
       out.handR.lerp(HIT_FLAIL_R, (h.lat > 0 ? 0.35 : 0.65) * u);
       out.handL.lerp(HIT_FLAIL_L, (h.lat > 0 ? 0.65 : 0.35) * u);
     }
+    // The guard is knocked off line; a staggered man's off hand loses the hilt for a moment.
+    slerpDir(out.bladeR, _v1.set((h.lat || -0.6) * 0.7, 0.3, 0.6).normalize(), 0.6 * u, out.bladeR);
+    out.handR.y -= 0.12 * u;
+    if (big) out.grip = 1 - smooth(u * 1.6);
+    const back = h.pz < 0 ? -1 : 1;
+    if (out.lean * back > 0.42 && back < 0) out.lean = -0.42;
+    out.pelvis.y = Math.max(out.pelvis.y, 0.72);
     this.fixHands(out);
     return out;
   }
@@ -1258,6 +1345,27 @@ export class Animator {
     k1.bowInHand = 1;
     AIM_ANCHOR.set(-0.1, 1.56 + pitch * 0.2, 0.02);
     k1.handR.lerp(AIM_ANCHOR, draw);
+    // Loosed: the string hand flies back past the ear, stays there a beat, then reaches forward.
+    if (draw > 0.3) {
+      this.loose = -1;
+      this.lastDraw = draw;
+    } else if (this.lastDraw > 0.3 && draw < 0.05) {
+      this.loose = 0;
+      this.lastDraw = 0;
+    }
+    if (this.loose >= 0) {
+      this.loose += this.dtSim * 60;
+      const go = easeOut(this.loose / 4);
+      const home = smooth((this.loose - 12) / 11);
+      _v1.set(AIM_ANCHOR.x - 0.12, AIM_ANCHOR.y + 0.01, AIM_ANCHOR.z - 0.15);
+      _v2.copy(AIM_ANCHOR).lerp(_v1, go);
+      k1.handR.lerp(_v2, 1 - home);
+      k1.handL.z += 0.03 * go * (1 - home);
+      if (this.loose > 24) this.loose = -1;
+    }
+    const br = Math.sin(this.lifeT * 2.1) * 0.006;
+    k1.handR.y += br;
+    k1.handL.y += br;
     k1.bowDraw = draw;
     // Fatigue: the bow arm trembles when held too long at full draw.
     if (!quick) {
@@ -1343,6 +1451,38 @@ export class Animator {
       this.planter.planStep(0, Math.max(0.05, (tl.contact - t) / 60), 0.06);
     }
     return out;
+  }
+
+  /**
+   * The last hand's breadth of an ordinary blow: the arm (and a small lean) adjusts so the blade
+   * meets the body that is there instead of stopping short of it or passing clean through.
+   */
+  private contactAim(f: Fighter, w: World, m: MoveDef, sw: Swing, tl: SwingTimeline, t: number, out: Pose): void {
+    if (m.type === 'blunt' || m.feint || m.id === 'r_s4' || m.id === 'du_leap') return;
+    const v = w.get(f.act.targetId);
+    if (!v || (!v.alive && !v.is('finished'))) return;
+    const wgt = t < tl.release ? 0 : t < tl.contact ? smooth((t - tl.release) / (tl.contact - tl.release)) : 1 - smooth((t - tl.contact - 1) / Math.max(3, tl.followEnd - tl.contact));
+    if (wgt <= 0) return;
+    const c = Math.cos(f.yaw);
+    const s = Math.sin(f.yaw);
+    const dx = v.pos.x - f.pos.x;
+    const dz = v.pos.z - f.pos.z;
+    const D = (dx * s + dz * c) / f.size;
+    if (D < 0.5) return;
+    const L = (dx * c - dz * s) / f.size;
+    const strike = this.kp(sw.strike);
+    const blade = BLADE[this.family];
+    const want = m.type === 'thrust' ? D + 0.02 - blade : D - 0.13 - blade * 0.68;
+    const dzHand = Math.max(-0.16, Math.min(0.24, want - strike.handR.z));
+    _v2.copy(strike.handR);
+    _v2.z += dzHand;
+    const shift = Math.min(0.16, reachShift(strike, _v2));
+    out.handR.z += dzHand * wgt;
+    out.handL.z += (this.family === 'dual' ? dzHand : shift) * wgt;
+    if (m.type === 'thrust') out.handR.x += Math.max(-0.12, Math.min(0.12, L * 0.6)) * wgt;
+    out.pelvis.z += shift * wgt;
+    out.lean += shift * 0.4 * wgt;
+    this.fixHands(out);
   }
 
   /**
@@ -1581,10 +1721,11 @@ export class Animator {
       case 'flowStep':
       case 'flow':
       case 'evade':
-        P.threshold = 0.1;
-        P.swingDur = 0.1;
-        P.lift = 0.07;
-        P.allowBoth = true;
+        P.threshold = a.kind === 'dodge' ? 0.26 : 0.1;
+        P.swingDur = a.kind === 'dodge' ? 0.15 : 0.1;
+        P.lift = a.kind === 'dodge' ? 0.05 : 0.07;
+        // A step: the near foot reaches, the far one pushes off and follows.
+        P.allowBoth = a.kind !== 'dodge' || a.value === 1;
         P.lead = lx > 0.35 ? 0 : lx < -0.35 ? 1 : lz >= 0 ? 0 : 1;
         P.weight = 0.65;
         return P;
@@ -1647,6 +1788,9 @@ export class Animator {
   private travelK = 0;
   private strollK = 0;
   private runArmK = 0;
+  /** Ticks since the arrow left (−1: not in a release), and the last draw amount. */
+  private loose = -1;
+  private lastDraw = 0;
   private riseY = 0;
   /** Where the head is turned (rad, relative to the body), following the nearest opponent. */
   private lookYaw = 0;

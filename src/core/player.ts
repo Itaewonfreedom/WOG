@@ -10,7 +10,7 @@ import { ticksToContact } from './telegraph';
 import type { Fighter } from './fighter';
 import type { InputFrame } from './input';
 import { dist, len, norm, scale, sub, toYaw, turnToward, type Vec2 } from './math';
-import { getMove, PLAYER_HEAVY, PLAYER_OPENERS } from './moves';
+import { getMove, PLAYER_HEAVY, PLAYER_OPENERS, contactGap } from './moves';
 import { T } from './tuning';
 import type { ArrowType, MoveDef } from './types';
 import type { World } from './world';
@@ -341,9 +341,8 @@ export function startAttack(w: World, p: Fighter, inp: InputFrame, move: MoveDef
   let lunge = move.lunge * 0.3;
   if (target) {
     p.yaw = p.yawTo(target.pos);
-    const range = move.shape.range;
     const gap = dist(p.pos, target.pos) - p.radius - target.radius;
-    lunge = Math.max(0, Math.min(move.lunge, gap - range * 0.45 + 0.2));
+    lunge = Math.max(0, Math.min(move.lunge, gap - contactGap(move)));
   } else if (len(inp.move) > 0.2) {
     p.yaw = toYaw(inp.move);
   }

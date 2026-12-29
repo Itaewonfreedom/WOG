@@ -24,6 +24,9 @@ export interface SwingTimeline {
 /** Ticks spent swinging from windup to contact (the "release"). Never shifts the contact tick. */
 export function releaseTicks(m: MoveDef): number {
   if (m.feint || m.projectile) return 0;
+  // A heavy blade takes longer to bring round; a thrust uses most of a short wind-up to extend.
+  if (m.id.startsWith('ar_')) return 9;
+  if (m.type === 'thrust') return Math.max(2, Math.min(6, Math.round(m.startup * 0.62)));
   return Math.max(2, Math.min(6, Math.round(m.startup * 0.34)));
 }
 

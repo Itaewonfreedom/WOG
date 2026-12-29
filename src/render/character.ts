@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ArchetypeId } from '../core/types';
-import { ANKLE, ankleOffset, type Pose } from './pose';
+import { ANKLE, ankleOffset, yariGrip, type Pose } from './pose';
 import { Cape } from './cape';
 import { addOutline, boneGeo, box, pixelTex, toonMat } from './voxel';
 import { Drape, faceTex, FACE_H, FACE_W, foldTex, lameTex, loft, paint, part, shade, turned, wrapTex, type Ring } from './sculpt';
@@ -936,21 +936,22 @@ export class CharacterView {
     const handR = S.handR.copy(p.handR);
     const handL = S.handL.copy(p.handL);
     clampReach(shR, handR, ARM);
+    const grip = this.grip === null ? 0 : this.look.weapon === 'yari' ? yariGrip(p.handR.z) : this.grip;
     if (this.grip !== null && p.grip < 0.99) {
       // Letting go: the left hand leaves the hilt.
-      S.tmp.copy(handR).addScaledVector(p.bladeR, this.grip);
+      S.tmp.copy(handR).addScaledVector(p.bladeR, grip);
       handL.lerp(S.tmp, p.grip);
       clampReach(shL, handL, ARM);
     } else if (this.grip !== null) {
-      handL.copy(handR).addScaledVector(p.bladeR, this.grip);
+      handL.copy(handR).addScaledVector(p.bladeR, grip);
       if (handL.distanceTo(shL) > ARM) {
         clampReach(shL, handL, ARM);
-        handR.copy(handL).addScaledVector(p.bladeR, -this.grip);
+        handR.copy(handL).addScaledVector(p.bladeR, -grip);
         clampReach(shR, handR, ARM);
-        handL.copy(handR).addScaledVector(p.bladeR, this.grip);
+        handL.copy(handR).addScaledVector(p.bladeR, grip);
       }
     } else clampReach(shL, handL, ARM);
-    const poleR = S.poleR.set(-0.7, -0.5, -0.5).applyQuaternion(chestQ);
+    const poleR = S.poleR.set(-0.5, -0.62, -0.6).applyQuaternion(chestQ);
     const poleL = S.poleL.set(0.7, -0.5, -0.5).applyQuaternion(chestQ);
     const elbowR = this.bendR.solve(shR, handR, 0.29, 0.29, poleR, dt, S.elbowR);
     const elbowL = this.bendL.solve(shL, handL, 0.29, 0.29, poleL, dt, S.elbowL);

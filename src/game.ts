@@ -546,6 +546,9 @@ export class Game {
       if (broken) v.char.setFlash(0.25 + Math.sin(this.time * 14) * 0.15, 0xff2200);
       else if (parry && v.flash < 0.2) v.char.setFlash(0.14 + Math.sin(this.time * 9) * 0.08, 0x7fc4ff);
       else v.char.setFlash(v.flash * 0.2, v.flashColor);
+      // The kunai: the short blade stands in for it until it flies.
+      const throwing = f.is('attack') && f.act.move?.id === 'du_kunai';
+      v.char.weapon.scale.setScalar(throwing ? (f.act.t < f.act.move!.startup ? 0.42 : 0.001) : 1);
       v.char.setFade(this.seeThrough(f, v, dt));
       v.char.setGlint(f.glint?.color ?? null, f.glint ? f.glint.t + alpha : 0);
       // Fire
@@ -753,15 +756,17 @@ export class Game {
     const c = Math.cos(tgt.yaw);
     const s = Math.sin(tgt.yaw);
     let lat = 0;
+    let vert = 0;
     const m = att.act.kind === 'gale' ? MOVES.r_gale : att.act.kind === 'attack' ? att.act.move : undefined;
     const av = this.views.get(att.id);
     if (m && av) {
       const sg = av.anim.sweepSign(m);
+      vert = av.anim.liftSign(m);
       const wx = Math.cos(att.yaw) * sg;
       const wz = -Math.sin(att.yaw) * sg;
       lat = wx * c - wz * s;
     }
-    tv.anim.onHit(tgt, (dx * c - dz * s) / l, (dx * s + dz * c) / l, lat, type, heavy);
+    tv.anim.onHit(tgt, (dx * c - dz * s) / l, (dx * s + dz * c) / l, lat, type, heavy, vert);
   }
 
   /** A cross of light for three frames where the blade bites. */
@@ -876,7 +881,8 @@ export class Game {
           const eff = ev.result === 'effective';
           this.play(ev.lethal ? 'kill' : eff ? 'hitEffective' : ev.heavy ? 'hitHeavy' : 'hitFlesh', at, 1);
           if (ev.lethal) this.play('hitHeavy', at, 0.9);
-          this.star(at, ev.lethal ? 1.25 : eff || ev.heavy ? 1 : 0.75);
+          // (on the body, where the blade meets it)
+          this.star(target && dir ? this.at(target.id).setY(1.25 * target.size).addScaledVector(dir, -0.2) : at, ev.lethal ? 0.95 : eff || ev.heavy ? 0.7 : 0.5);
           if (ev.result !== 'glance') this.blood(at, ev.lethal ? 26 : eff ? 16 : 10, dir, ev.lethal);
           this.cam.shake(ev.lethal ? 0.35 : eff || ev.heavy ? 0.25 : 0.14);
           if (eff) this.sparks.burst(at, 6, 0xfff2c0, 5, { life: 0.2 });
@@ -903,6 +909,11 @@ export class Game {
         this.play('dodge', this.at(ev.id));
         break;
       case 'block':
+        {
+          const av = this.views.get(ev.attacker);
+          const af = w.get(ev.attacker);
+          if (av && af) av.anim.onBlocked(af);
+        }
         this.sparks.burst(pos2(ev.pos, 1.3), ev.enemy ? 10 : 14, 0xffe0a0, 4);
         this.play('block', pos2(ev.pos));
         this.cam.shake(0.12);

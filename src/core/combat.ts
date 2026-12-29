@@ -13,7 +13,7 @@
 import { BOSS_PHASE2_DEFENSE } from './archetypes';
 import type { Fighter } from './fighter';
 import { add, dist, distToSegment, dot, norm, scale, sub, toYaw, turnToward, type Vec2 } from './math';
-import { MOVES } from './moves';
+import { MOVES, lungeWindow } from './moves';
 import { HITSTOP, T } from './tuning';
 import type { AttackType, DefenseRule, FinisherKind, MoveDef } from './types';
 import type { World } from './world';
@@ -142,10 +142,11 @@ function attackMotion(w: World, f: Fighter): Vec2 {
     const rate = f.isPlayer ? 0.5 : (f.arch?.turnRate ?? 0.12) * 1.4;
     f.yaw = turnToward(f.yaw, f.yawTo(tgt.pos), rate);
   }
-  const n = m.startup + m.active;
-  if (!a.lunge || a.t > n) return { x: 0, z: 0 };
-  const e0 = smooth((a.t - 1) / n);
-  const e1 = smooth(a.t / n);
+  if (!a.lunge) return { x: 0, z: 0 };
+  const [t0, t1] = lungeWindow(m, a.lunge);
+  if (a.t <= t0 || a.t > t1) return { x: 0, z: 0 };
+  const e0 = smooth((a.t - 1 - t0) / (t1 - t0));
+  const e1 = smooth((a.t - t0) / (t1 - t0));
   let step = a.lunge * (e1 - e0);
   if (tgt && tgt.targetable && f.gapTo(tgt) < 0.25) step = 0;
   return scale(f.forward(), step);
@@ -462,7 +463,8 @@ export function doIssen(w: World, p: Fighter, att: Fighter, hajiki: boolean, sta
     w.stats.maxIssenChain = Math.max(w.stats.maxIssenChain, chain);
   }
   const dir = norm(sub(att.pos, p.pos));
-  const to = add(att.pos, scale(dir, att.radius + 1.1));
+  // Past the target's shoulder, not through its chest: it goes by on the sword side.
+  const to = add(add(att.pos, scale(dir, att.radius + 1.1)), { x: dir.z * 0.75, z: -dir.x * 0.75 });
   const kind: FinisherKind = standoff ? 'standoff' : hajiki ? 'hajiki' : 'issen';
   p.set('issen', ISSEN_TL.dur, { targetId: att.id, from: { ...p.pos }, to, travel: ISSEN_TL.travel, finisher: kind });
   // Hajiki / standoff issen start from player input, before this tick's action pass: begin one

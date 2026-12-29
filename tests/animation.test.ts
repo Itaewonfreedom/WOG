@@ -19,7 +19,7 @@ import { trailSpec, type TrailSpec } from '../src/render/trail-spec';
 import { CameraRig } from '../src/render/camera';
 import { TimingRings } from '../src/render/timing-ring';
 import { contactClear } from '../src/core/ai';
-import { ankleOffset, applyKey, BALL, basePose, HEEL, slerpDir, type Pose } from '../src/render/pose';
+import { ankleOffset, applyKey, BALL, basePose, HEEL, slerpDir, yariGrip, type Pose } from '../src/render/pose';
 import { Driver, duel } from './helpers';
 
 // ── Harness: the same per-frame path as Game.syncViews ─────────────────────
@@ -269,12 +269,13 @@ describe('타이밍 통일', () => {
         d.press('guard');
         d.tick(2);
         d.tap('slash');
-      } else d.tap(m.type === 'thrust' ? 'thrust' : 'slash');
+      } else d.press(m.type === 'thrust' ? 'thrust' : 'slash');
       let swingT = -1;
       let hitT = -1;
       for (let i = 0; i < 40 && hitT < 0; i++) {
         const n0 = d.events.length;
-        d.step();
+        if (i === 1 && !m.heavy && id !== 'r_bash') d.release(m.type === 'thrust' ? 'thrust' : 'slash');
+        else d.step();
         for (const ev of d.events.slice(n0)) {
           if (ev.type === 'swing' && swingT < 0) swingT = w.player.act.t;
           if (ev.type === 'hit' && ev.attacker === w.player.id) hitT = w.player.act.t;
@@ -443,7 +444,8 @@ describe('발 접지', () => {
       }
       else sim.run(90, step);
       expect(maxGroundSlide, scenario).toBeLessThan(0.006);
-      expect(maxPop, scenario).toBeLessThan(20);
+      // (the planted foot is left behind at the speed of the lunge: up to ~23 m/s)
+      expect(maxPop, scenario).toBeLessThan(25);
     }
   });
 
@@ -472,7 +474,7 @@ describe('발 접지', () => {
 // ── 4. IK constraints ───────────────────────────────────────────────────────
 describe('IK', () => {
   it('양손 무기: 도달거리 보정 후에도 두 손이 같은 그립을 잡는다', () => {
-    for (const [kind, grip] of [['ronin', -0.2], ['armored', -0.25], ['spear', 0.55]] as const) {
+    for (const [kind, grip] of [['ronin', -0.2], ['armored', -0.25], ['spear', 0]] as const) {
       const char = new CharacterView(kind, new THREE.Texture());
       const p = basePose();
       const blade = new THREE.Vector3();
@@ -483,7 +485,8 @@ describe('IK', () => {
         p.bladeR.set(Math.sin(i * 0.7), Math.cos(i * 1.3), Math.sin(i * 2.1) + 0.2).normalize();
         char.applyPose(p, 0, 1 / 60);
         blade.copy(p.bladeR);
-        const expected = char.jHandR.clone().addScaledVector(blade, grip);
+        // (the spear's shaft slides through the lead hand as it goes forward)
+        const expected = char.jHandR.clone().addScaledVector(blade, kind === 'spear' ? yariGrip(p.handR.z) : grip);
         expect(char.jHandL.distanceTo(expected), kind).toBeLessThan(1e-3);
       }
     }
@@ -992,12 +995,16 @@ describe('리뷰 회귀', () => {
 
   it('히트스톱 동안의 포즈는 프레임 위상·주사율과 무관하게 정확히 타격 키다', () => {
     for (const id of ['r_s1', 'r_t1']) {
+      // The strike key, reaching a little further or shorter to meet the target that is there.
       const strike = stanceKeyPose('player', __animTest.RANGER[id].strike);
+      const ref = frozenHands(60, 0, id)[0];
+      expect(Math.abs(ref.x - strike.handR.x) + Math.abs(ref.y - strike.handR.y), id).toBeLessThan(0.02);
+      expect(Math.abs(ref.z - strike.handR.z), id).toBeLessThan(0.25);
       for (const hz of [30, 60, 75, 144]) {
         for (const phase of [0, 0.3, 0.7]) {
           const hands = frozenHands(hz, phase, id);
           expect(hands.length, `${id} ${hz}Hz φ${phase}`).toBeGreaterThan(0);
-          for (const h of hands) expect(h.distanceTo(strike.handR), `${id} ${hz}Hz φ${phase}`).toBeLessThan(0.01);
+          for (const h of hands) expect(h.distanceTo(ref), `${id} ${hz}Hz φ${phase}`).toBeLessThan(0.01);
         }
       }
     }
@@ -2283,14 +2290,14 @@ describe('걸음걸이 (절지 않는다)', () => {
         const sim = new Sim(w, hz);
         const lifts: { foot: number; t: number }[] = [];
         const was = [true, true];
-        for (let i = 0; i < hz * 3.6; i++) {
+        for (let i = 0; i < hz * 4; i++) {
           const t = i / hz;
           script(sim, t);
           sim.frame((f, v) => {
             if (!f.isPlayer) return;
             for (const k of [0, 1] as const) {
               const down = v.anim.planter.isPlanted(k);
-              if (was[k] && !down && t > 2.2) lifts.push({ foot: k, t });
+              if (was[k] && !down && t > 2.6) lifts.push({ foot: k, t });
               was[k] = down;
             }
           });
@@ -2319,6 +2326,63 @@ describe('걸음걸이 (절지 않는다)', () => {
     expect(w.player.speed).toBeGreaterThan(1);
     sim.run(12);
     expect(w.player.speed).toBeLessThan(0.01);
+  });
+});
+
+describe('칼이 몸에 닿는다', () => {
+  /** Nearest distance (m) between the drawn blade and the victim's torso axis on the contact tick. */
+  function contact(kind: 'player' | 'ronin' | 'armored' | 'spear' | 'shield' | 'duelist' | 'boss', move: string, dist: number): number {
+    const w = soloWorld();
+    const e = w.spawn(kind === 'player' ? 'dummy' : kind, { x: 0, z: dist }, Math.PI);
+    if (e.brain) {
+      e.brain.aware = false;
+      e.brain.cooldown = 1e9;
+    }
+    e.hp = e.maxHp = 9999;
+    const sim = new Sim(w, 60);
+    sim.run(4);
+    const att = kind === 'player' ? w.player : e;
+    const vic = kind === 'player' ? e : w.player;
+    const m = getMove(move);
+    let best = Infinity;
+    if (kind === 'player') sim.tap(m.type === 'thrust' ? 'thrust' : 'slash');
+    else startEnemyAttack(w, e, m);
+    const base = new THREE.Vector3();
+    const tip = new THREE.Vector3();
+    for (let i = 0; i < m.startup + 12; i++) {
+      sim.frame((f, v) => {
+        if (f !== att || f.act.kind !== 'attack' || f.act.t < m.startup || f.act.t > m.startup + 1) return;
+        v.char.bladeWorld(base, tip);
+        for (let k = 0; k <= 12; k++) {
+          const q = base.clone().lerp(tip, k / 12);
+          const y = q.y / vic.size;
+          if (y < 0.75 || y > 1.7) continue;
+          best = Math.min(best, Math.hypot(q.x - vic.pos.x, q.z - vic.pos.z));
+        }
+      });
+    }
+    return best;
+  }
+
+  it('싸우는 거리에서 친 공격은 칼날이 몸통 안쪽(중심에서 25cm 이내)까지 들어온다', () => {
+    const bad: string[] = [];
+    const cases: [Parameters<typeof contact>[0], string, number[]][] = [
+      ['player', 'r_s1', [1.5, 2, 2.6]],
+      ['player', 'r_t1', [1.7, 2.2, 2.8]],
+      ['ronin', 'ro_cut1', [1.6, 2.2, 2.8]],
+      ['ronin', 'ro_lunge', [2.8, 3.8]],
+      ['armored', 'ar_cleave', [2.0, 2.8]],
+      ['spear', 'sp_thrust', [2.6, 3.0]],
+      ['shield', 'sh_stab', [2.0, 2.6]],
+      ['duelist', 'du_f1', [1.6, 2.4]],
+      ['boss', 'bo_c1', [2.0, 2.8]],
+    ];
+    for (const [k, m, ds] of cases) for (const d of ds) {
+      const c = contact(k, m, d);
+      if (SHOW) console.log('@@', k, m, d, c.toFixed(2));
+      if (c > 0.25) bad.push(`${k} ${m} ${d}m: ${c.toFixed(2)}`);
+    }
+    expect(bad).toEqual([]);
   });
 });
 
