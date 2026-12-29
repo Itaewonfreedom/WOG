@@ -4,7 +4,7 @@ import { emptyInput, InputBuffer, type Button, type InputFrame } from './input';
 import { add, clamp, dist, fromYaw, len, norm, Rng, scale, sub, turnToward, type Vec2 } from './math';
 import { DT, T } from './tuning';
 import type { ArchetypeId, ArrowType, CombatEvent, Projectile } from './types';
-import { killBookkeeping, lateGuardFeedback, stepAttack, stepGale, stepScripted } from './combat';
+import { faceNextBlow, guardPressed, killBookkeeping, lateGuardFeedback, stepAttack, stepGale, stepScripted } from './combat';
 import { updatePlayer } from './player';
 import { updateAI, makeBrain } from './ai';
 import { stepProjectiles } from './bow';
@@ -445,6 +445,10 @@ export class World {
         f.set('guard', Infinity);
         this.ps.prevGuardStartTick = this.ps.guardStartTick;
         this.ps.guardStartTick = fresh ? pt : -9999;
+        if (fresh) {
+          guardPressed(this);
+          faceNextBlow(this, f);
+        } else this.ps.guardMashed = false;
       }
     }
   }

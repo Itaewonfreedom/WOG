@@ -19,6 +19,7 @@ import type { AttackType, DefenseRule, FinisherKind, MoveDef } from './types';
 import type { World } from './world';
 import type { InputFrame } from './input';
 import { spawnEnemyProjectile, quickshotRelease } from './bow';
+import { ticksToContact } from './telegraph';
 import { FINISHER_TL, GALE_TL, ISSEN_TL, releaseTicks } from './timeline';
 
 const NORMAL: DefenseRule = { result: 'normal', dmgMul: 1, postureMul: 1 };
@@ -202,7 +203,8 @@ export function playerInvulnerable(w: World, p: Fighter): boolean {
   const a = p.act;
   if (a.kind === 'dodge') {
     const [i0, i1] = a.value === 1 ? T.rollIFrames : T.dodgeIFrames;
-    return a.t >= i0 && a.t <= i1;
+    // (보통·쉬움: a dodge is as generous as the ring's band.)
+    return a.t >= i0 && a.t <= i1 + (w.settings.forgiving ? T.dodgeIFramesBonus : 0);
   }
   if (a.kind === 'flowStep' && a.t <= w.win(T.flowWindow)) return false;
   return p.is('finisher', 'issen', 'flow', 'gale', 'dead');
@@ -216,6 +218,22 @@ export function guardPressed(w: World): void {
   ps.guardMashed = heat >= T.deflectHeatLimit;
   ps.guardHeat = Math.min(T.deflectHeatMax, heat + 1);
   ps.guardHeatTick = w.tick;
+}
+
+/** A fresh press turns the ranger to face whoever's blow lands next, so the answer goes the right way. */
+export function faceNextBlow(w: World, p: Fighter): void {
+  let best: Fighter | null = null;
+  let soonest = w.win(T.deflectWindow) + 6;
+  for (const f of w.fighters) {
+    if (f.team !== 'enemy') continue;
+    const left = ticksToContact(w, f);
+    const m = f.act.move;
+    if (left === null || left > soonest) continue;
+    if (m && f.act.kind === 'attack' && !m.projectile && f.distTo(p) > m.shape.range + m.lunge + 1.5) continue;
+    soonest = left;
+    best = f;
+  }
+  if (best) p.yaw = p.yawTo(best.pos);
 }
 
 /** The last press was not a deflect attempt after all (shield bash, flow step): take it back. */
@@ -285,11 +303,13 @@ export function resolveOnPlayer(w: World, att: Fighter, p: Fighter, m: MoveDef):
 
   const ub = m.unblockable ?? 'none';
   const frontal = p.angleTo(att.pos) <= T.guardArc;
+  // A well-timed press deflects from any side (the ranger turns into the blow); merely holding the
+  // small buckler up covers the front only.
+  if (ub !== 'red' && deflectReady(w, p)) {
+    doDeflect(w, p, att);
+    return;
+  }
   if (p.is('guard', 'deflect', 'blockstun') && frontal) {
-    if (ub !== 'red' && deflectReady(w, p)) {
-      doDeflect(w, p, att);
-      return;
-    }
     // Timing feedback: the buckler was raised by a fresh press, but too soon (or mashed).
     const early = ub !== 'red' ? earlyGuard(w) : null;
     if (ub === 'none') {
@@ -300,8 +320,8 @@ export function resolveOnPlayer(w: World, att: Fighter, p: Fighter, m: MoveDef):
     // blue / red through a raised guard: the small buckler is smashed aside.
     if (early) w.emit({ type: 'text', text: early.text, sub: `${early.sub} · 파란 링은 튕기기로만`, style: 'bad', id: p.id });
     else w.emit({ type: 'text', text: ub === 'red' ? '막을 수 없다' : '튕기기로만 막힌다', style: 'bad', id: p.id });
-  } else if (ub !== 'red' && !m.projectile) {
-    // Nothing raised: a buckler press right after this is "late".
+  } else if (ub !== 'red' && !m.projectile && !p.is('guard', 'deflect', 'blockstun', 'hitstun', 'stagger', 'guardbreak', 'recoil')) {
+    // Nothing raised (and nothing kept the player from raising it): a buckler press right after this is "late".
     w.ps.struckTick = w.tick;
   }
   // Forgiving rules: the raised buckler still soaks up half of a blue blow (no long stagger).
@@ -499,7 +519,7 @@ export function resolveOnEnemy(w: World, p: Fighter, e: Fighter, m: MoveDef): vo
 
   // Enemy guard stance (ronin / boss). Heavy & bash break it.
   if (e.act.kind === 'guard' && frontal && !m.trueStrike) {
-    if (e.act.value === 1 && !m.heavy && !m.interrupt) return enemyParry(w, p, e);
+    if (e.act.value === 1 && !m.heavy && !m.finale && !m.interrupt) return enemyParry(w, p, e);
     if (m.heavy || m.interrupt) {
       e.set('guardbreak', 50);
       e.addPosture(m.posture * 0.5);

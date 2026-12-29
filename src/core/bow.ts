@@ -242,9 +242,11 @@ function resolveOnPlayerProjectile(w: World, pr: Projectile, p: Fighter, pt: Vec
   const from = { x: p.pos.x - pr.vel.x, z: p.pos.z - pr.vel.z };
   const frontal = p.angleTo(from) <= T.guardArc;
   const owner = w.get(pr.ownerId) ?? p;
-  if (p.is('guard', 'deflect', 'blockstun') && frontal) {
+  const ready = deflectReady(w, p); // (from any side, like a blade)
+  if (ready || (p.is('guard', 'deflect', 'blockstun') && frontal)) {
     pr.alive = false;
-    if (deflectReady(w, p)) {
+    if (ready) {
+      p.yaw = Math.atan2(from.x - p.pos.x, from.z - p.pos.z);
       guardHeatClear(w);
       w.stats.deflects++;
       w.gainResolve(T.resolveGain.deflect * 0.5);

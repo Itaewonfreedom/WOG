@@ -57,6 +57,7 @@ export const T = {
   // ── Dodge ────────────────────────────────────────────────────────
   dodgeDur: 18,
   dodgeIFrames: [2, 11] as const,
+  dodgeIFramesBonus: 5,
   dodgeDist: 2.6,
   dodgeCancelFrom: 12,
   perfectDodgeFrames: 8,
@@ -78,6 +79,8 @@ export const T = {
   /** 숨 돌릴 틈: after the player is hit, no other blow hurts for this long (ticks). */
   mercyTicks: 70,
   mercyTicksHard: 40,
+  /** Knocked-away blade: from this tick of the recoil the buckler or a dodge is possible. */
+  recoilCancel: 4,
   hitstun: 18,
   stagger: 34,
   brokenDur: 170,

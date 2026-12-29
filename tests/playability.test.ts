@@ -97,6 +97,101 @@ describe('실수가 눈덩이처럼 불어나지 않는다', () => {
   });
 });
 
+describe('검수 1회차 회귀', () => {
+  it('제때 누른 방패는 어느 쪽에서 온 타격이든 튕기고 그쪽을 본다 · 들고만 있는 방패는 정면만 막는다', () => {
+    for (const deg of [0, 80, 140, 180]) {
+      const a = (deg * Math.PI) / 180;
+      const make = () => {
+        const r = duel('ronin', 2.0);
+        r.e.pos = { x: Math.sin(a) * 2, z: Math.cos(a) * 2 };
+        r.e.prevPos = { ...r.e.pos };
+        r.e.yaw = a + Math.PI;
+        return r;
+      };
+      const m = getMove('ro_cut1');
+      const t = make();
+      startEnemyAttack(t.w, t.e, m);
+      t.d.tick(m.startup - 6);
+      t.d.press('guard');
+      t.d.tick(8);
+      expect(t.d.has('deflect'), `${deg}°`).toBe(true);
+      expect(t.d.texts()).not.toContain('늦었다');
+      expect(t.w.player.angleTo(t.e.pos), `${deg}°`).toBeLessThan(0.2);
+      if (deg < 90) continue;
+      const h = make();
+      h.d.press('guard');
+      h.d.tick(60);
+      h.w.player.yaw = 0;
+      startEnemyAttack(h.w, h.e, m);
+      for (let i = 0; i < m.startup + 2; i++) {
+        h.w.player.yaw = 0;
+        h.d.tick(1);
+      }
+      expect(h.d.has('hit'), `held ${deg}°`).toBe(true);
+    }
+  });
+
+  it('방패 무사에게 튕겨도 뒤이은 찌르기를 막을 방법이 남아 있다', () => {
+    const m = getMove('sh_stab');
+    for (const at of [8, 14, 20, 26, 30]) {
+      let saved = false;
+      for (let wait = 0; wait < 30 && !saved; wait++) {
+        const { w, d, e } = duel('shield', 1.8);
+        startEnemyAttack(w, e, m);
+        d.tick(at);
+        d.tap('slash');
+        d.tick(wait);
+        d.press('guard');
+        d.tick(m.startup);
+        saved = d.has('deflect') && !d.events.some((ev) => ev.type === 'hit' && ev.target === w.player.id);
+      }
+      expect(saved, `slash at ${at}`).toBe(true);
+    }
+  });
+
+  it('회복 키를 누른 채 방패를 눌러도 방패가 올라간다', () => {
+    const { w, d, e } = duel('ronin', 2.0);
+    w.player.hp = 40;
+    w.ps.resolve = 2;
+    const m = getMove('ro_cut1');
+    startEnemyAttack(w, e, m);
+    d.press('heal');
+    d.tick(m.startup - 8);
+    d.press('guard');
+    d.tick(8);
+    expect(d.has('deflect')).toBe(true);
+    expect(w.player.hp).toBe(40);
+  });
+
+  it('경직이 풀리며 올라간 방패는 오래전 연타 판정을 물려받지 않는다', () => {
+    const { w, d, e } = duel('ronin', 2.0);
+    for (let i = 0; i < 5; i++) {
+      d.tap('guard');
+      d.tick(2);
+    }
+    expect(w.ps.guardMashed).toBe(true);
+    d.tick(400);
+    w.player.set('hitstun', T.hitstun);
+    const m = getMove('ro_cut2');
+    startEnemyAttack(w, e, m);
+    e.act.t = m.startup - T.hitstun - 6;
+    d.tick(T.hitstun - 1);
+    d.press('guard');
+    d.tick(8);
+    expect(d.has('deflect')).toBe(true);
+  });
+
+  it('연격의 마지막 타(회전베기)는 튕기기 자세를 깨뜨린다', () => {
+    const { w, d, e } = duel('ronin', 1.8);
+    e.set('guard', Infinity, { value: 1 });
+    e.brain!.guardTimer = 999;
+    w.player.set('attack', 46, { move: getMove('r_s4'), hit: new Set(), targetId: e.id, lunge: 0 });
+    d.tick(20);
+    expect(d.texts()).not.toContain('튕겨냈다');
+    expect(w.player.act.kind).not.toBe('recoil');
+  });
+});
+
 describe('화살도 링으로 읽는다', () => {
   it('궁수의 링은 화살이 날아오는 동안에도 끊김 없이 닫히고, 띠에서 누르면 화살이 튕긴다', () => {
     for (const dist of [6, 13]) {

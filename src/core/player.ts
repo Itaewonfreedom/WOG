@@ -13,7 +13,7 @@ import { getMove, PLAYER_HEAVY, PLAYER_OPENERS } from './moves';
 import { T } from './tuning';
 import type { ArrowType, MoveDef } from './types';
 import type { World } from './world';
-import { doIssen, findFinisherTarget, GALE_SEG, guardPressed, guardPressRefund, rightOf, startFinisher } from './combat';
+import { doIssen, findFinisherTarget, GALE_SEG, faceNextBlow, guardPressed, guardPressRefund, rightOf, startFinisher } from './combat';
 import { fireArrow } from './bow';
 
 type AtkBtn = 'slash' | 'thrust';
@@ -66,7 +66,8 @@ export function updatePlayer(w: World, inp: InputFrame): void {
       if (inp.pressed.standoff && w.waves?.standoffAvailable && w.standoff.begin(w)) return;
       if (tryFinisherOrCounter(w, p)) return;
       if (tryGale(w, p, inp)) return;
-      if (inp.held.heal && ps.resolve >= T.healCost && p.hp < p.maxHp) {
+      // (A buckler or dodge input wins over a held heal key.)
+      if (inp.held.heal && !inp.held.guard && !buf.peek('guard', tick, B) && !buf.peek('dodge', tick, B) && ps.resolve >= T.healCost && p.hp < p.maxHp) {
         p.set('heal', T.healDur);
         return;
       }
@@ -85,6 +86,7 @@ export function updatePlayer(w: World, inp: InputFrame): void {
           ps.prevGuardStartTick = ps.guardStartTick;
           ps.guardStartTick = g;
           guardPressed(w);
+          faceNextBlow(w, p);
         }
       }
       if (tryFinisherOrCounter(w, p)) return;
@@ -207,7 +209,7 @@ export function updatePlayer(w: World, inp: InputFrame): void {
 
     case 'recoil':
       // Knocked-away blade: recover in time to deflect or dodge the counter.
-      if (a.t >= 12) {
+      if (a.t >= T.recoilCancel) {
         if (buf.peek('guard', tick, B)) return raiseGuard(w, p, takeGuardPress(w));
         if (buf.consume('dodge', tick, B)) return startDodge(w, p, inp);
       }
@@ -420,8 +422,10 @@ function raiseGuard(w: World, p: Fighter, pressTick: number | null): void {
   const ps = w.ps;
   ps.prevGuardStartTick = ps.guardStartTick;
   ps.guardStartTick = pressTick ?? -9999;
-  if (pressTick !== null) guardPressed(w);
-  else ps.guardMashed = false;
+  if (pressTick !== null) {
+    guardPressed(w);
+    faceNextBlow(w, p);
+  } else ps.guardMashed = false;
   p.set('guard', Infinity);
 }
 
