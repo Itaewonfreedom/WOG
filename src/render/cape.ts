@@ -135,7 +135,7 @@ export class Cape {
       a += (this.ang[f] * flat + 0.04 * tumble) * (SEGS / ROWS);
       b += this.side[f] * flat * (SEGS / ROWS);
       if (r === 0) a = this.ang[0] * flat * 0.6;
-      const half = this.width * (0.33 + 0.2 * Math.min(1, t * 1.4));
+      const half = this.width * (0.27 + 0.26 * Math.min(1, t * 1.25));
       for (let c = 0; c <= COLS; c++) {
         const u = (c / COLS) * 2 - 1;
         // Around the shoulders at the top; standing folds that deepen toward the hem.

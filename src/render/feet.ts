@@ -154,6 +154,7 @@ export class FootPlanter {
   /** Current (eased) pelvis drop that keeps both legs within reach. */
   private drop = 0;
   private dropV = 0;
+  private dropReady = false;
   /** Extra heel lift that lets a planted leg reach before the pelvis has to give way. */
   private readonly peel = [0, 0];
   private inAir = false;
@@ -647,6 +648,7 @@ export class FootPlanter {
     // landing foot will need. Whatever a planted leg still lacks this frame is found in its own
     // ankle (the heel peels off a little earlier); only the rest pulls the pelvis down at once.
     const goal = Math.max(all, hard);
+    const before = this.drop;
     const w0 = goal > this.drop ? 26 : 20;
     const n = Math.max(1, Math.ceil(dt / 0.006));
     for (let k = 0; k < n; k++) {
@@ -664,6 +666,10 @@ export class FootPlanter {
       this.drop = rest;
       this.dropV = Math.max(this.dropV, 0);
     }
+    // Hips have weight: they never fall faster than a body braced on one leg does. What a leg still
+    // lacks for a frame or two in a violent turn is taken up by its foot (it scuffs), not by the trunk.
+    if (this.dropReady && this.walking && dt > 0) this.drop = Math.min(this.drop, before + 0.85 * dt);
+    this.dropReady = true;
     this.applyDrop(pose);
     // The view tilts the body about the lowered pelvis: write the feet back about that pivot.
     if (tilt && this.drop > 0) {

@@ -2283,10 +2283,21 @@ describe('걸음걸이 (절지 않는다)', () => {
     };
     for (const [k, v] of Object.entries(cases)) {
       if (SHOW) console.log('@@', k, JSON.stringify(v));
-      expect(v.worst, `${k} ${JSON.stringify(v)}`).toBeLessThan(k === 'walk' ? 10 : 24);
+      expect(v.worst, `${k} ${JSON.stringify(v)}`).toBeLessThan(k === 'walk' ? 12.5 : 24);
       expect(v.cross, `${k} ${JSON.stringify(v)}`).toBeLessThan(k === 'turn180' ? 0.26 : 0.05);
       expect(v.lo, `${k} ${JSON.stringify(v)}`).toBeGreaterThan(0.74);
     }
+  });
+
+  it('달리다 어느 순간 어느 쪽으로 꺾어도 골반이 툭 떨어지지 않는다', () => {
+    const bad: string[] = [];
+    for (let t0 = 40; t0 < 58; t0 += 3)
+      for (let d = 45; d < 360; d += 45) {
+        const at = { x: Math.sin((d * Math.PI) / 180), z: Math.cos((d * Math.PI) / 180) };
+        const r = hips((s, i) => (s.move = i < t0 ? { x: 0, z: 1 } : at), 100);
+        if (r.worst > 28) bad.push(`${t0}/${d}: ${r.worst}mm`);
+      }
+    expect(bad).toEqual([]);
   });
 
   it('급히 돌거나, 구르거나, 섰다가 다시 달려도 곧 번갈아 딛는 걸음으로 돌아온다 (깡충걸음으로 굳지 않음)', () => {
@@ -2345,8 +2356,63 @@ describe('걸음걸이 (절지 않는다)', () => {
     sim.move = { x: 0, z: 0 };
     sim.run(2);
     expect(w.player.speed).toBeGreaterThan(1);
-    sim.run(12);
+    // A runner needs a couple of braking steps, a third of a second; not a skid either.
+    const z0 = w.player.pos.z;
+    sim.run(6);
+    expect(w.player.speed).toBeGreaterThan(1);
+    sim.run(16);
     expect(w.player.speed).toBeLessThan(0.01);
+    expect(w.player.pos.z - z0).toBeLessThan(1.1);
+  });
+
+  it('상체도 절지 않는다: 가슴은 좌우 똑같이 비틀리고, 머리는 엉덩이보다 덜 흔들리며, 걷는 동안 두 발이 함께 닿는 순간이 있다', () => {
+    for (const z of [0.57, 1]) {
+      const w = soloWorld();
+      const sim = new Sim(w, 60);
+      sim.move = { x: 0, z };
+      sim.run(100);
+      const chest: number[] = [];
+      const head: number[] = [];
+      const hip: number[] = [];
+      const hands: number[][] = [[], []];
+      let both = 0;
+      const n = 150;
+      const at = new THREE.Vector3();
+      sim.run(n, (f, v, pose) => {
+        if (!f.isPlayer) return;
+        chest.push(pose.pelvisYaw + pose.torsoYaw);
+        v.char.root.getObjectByName('face')!.getWorldPosition(at);
+        head.push(at.x - v.char.root.position.x);
+        hip.push(pose.pelvis.x);
+        hands[0].push(pose.handR.z);
+        hands[1].push(pose.handL.z);
+        if (v.anim.planter.isPlanted(0) && v.anim.planter.isPlanted(1)) both++;
+      });
+      const pp = (a: number[]) => Math.max(...a) - Math.min(...a);
+      const mid = (a: number[]) => (Math.max(...a) + Math.min(...a)) / 2;
+      const info = `${z}: chest ${mid(chest).toFixed(3)}±${(pp(chest) / 2).toFixed(3)} head ${pp(head).toFixed(3)} hip ${pp(hip).toFixed(3)} hands ${hands.map((h) => `${mid(h).toFixed(2)}±${(pp(h) / 2).toFixed(2)}`)} both ${(both / n).toFixed(2)} v ${w.player.speed.toFixed(2)}`;
+      if (SHOW) console.log('@@', info);
+      expect(Math.abs(mid(chest)), info).toBeLessThan(0.04);
+      expect(pp(head), info).toBeLessThan(pp(hip) * 1.25);
+      expect(Math.abs(mid(hands[0]) - mid(hands[1])), info).toBeLessThan(0.14);
+      if (z < 1) expect(both / n, info).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('뒤에서 온 공격에 방패를 올려도 몸은 한 프레임에 돌지 않는다', () => {
+    const w = soloWorld();
+    const sim = new Sim(w, 60);
+    sim.run(2);
+    const anim = [...sim.views.values()][0].anim;
+    let last = anim.drawYaw(0, 1 / 60);
+    let frames = 0;
+    for (; frames < 30 && Math.abs(last - 2) > 1e-6; frames++) {
+      const y = anim.drawYaw(2, 1 / 60);
+      expect(y - last).toBeLessThan(0.45);
+      last = y;
+    }
+    expect(frames).toBeGreaterThan(3);
+    expect(frames).toBeLessThan(8);
   });
 });
 

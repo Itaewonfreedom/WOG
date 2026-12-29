@@ -432,6 +432,8 @@ export class Game {
       const crowd = w.liveEnemies().filter((e) => e.distTo(w.player) < 9).length;
       const mv = frame.move.x || frame.move.z ? V3(frame.move.x, 0, frame.move.z) : null;
       const threat = this.duelFocus();
+      // Tall and small screens show less to the sides: the enemies wait closer together there.
+      w.settings.fan = 0.95 + 1.45 * Math.max(0, Math.min(1, (this.cam.camera.aspect - 0.5) / 0.9));
       if (w.mode === 'standoff') {
         const leader = w.get(w.standoff.leaderId);
         if (leader && pv) this.cam.cinematic(focus, this.views.get(leader.id)?.char.root.position ?? focus, 'standoff', 0.2);
@@ -541,7 +543,7 @@ export class Game {
       let dy = f.yaw - f.prevYaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      const yaw = f.prevYaw + dy * alpha;
+      const yaw = v.anim.drawYaw(f.prevYaw + dy * alpha, Math.max(simDt, dt * 0.5));
       const pose = v.anim.update(f, w, alpha, simDt, _root.set(x, 0, z), yaw);
       v.char.root.position.set(x, 0, z);
       v.char.root.rotation.y = yaw + pose.bodyYaw;
@@ -623,7 +625,7 @@ export class Game {
     // Running feet flick up blades of grass.
     if (l.strength > 0.45) this.mist.emit(_focus.copy(l.pos).setY(0.05), 2, { color: Math.random() < 0.5 ? 0x93a85c : 0x5c7f42, speed: 1.3, size: 0.045, life: 0.45, gravity: 6, up: 1.2 });
     // A hard plant (stomp, dodge landing) kicks up a little dust — only where a foot actually landed.
-    if (l.strength > 0.7) this.embers.emit(_focus.copy(l.pos).setY(0.04), 3, { color: 0xc9b894, speed: 0.5, size: 0.18, life: 0.4, grow: 0.5, alpha: 0.22 });
+    if (l.strength > 0.7) this.embers.emit(_focus.copy(l.pos).setY(0.04), 5, { color: 0xb8a878, speed: 0.7, size: 0.06, life: 0.3, up: 0.5, grow: 0.12, alpha: 0.8 });
   }
 
   /** Fire effects that were scheduled on a fighter's action timeline. */

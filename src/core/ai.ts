@@ -26,6 +26,8 @@ export function makeBrain(w: World, f: Fighter): Brain {
     rangedCooldown: Math.round(w.rng.range(60, 140)),
     breakout: false,
     post: 0,
+    held: 0,
+    posted: false,
     drift: 0,
     reach: 0,
     gaitPace: w.rng.range(0.88, 1.1),
@@ -65,11 +67,14 @@ export function contactClear(w: World, e: Fighter, m: MoveDef): boolean {
   if (w.tick + mine - 1 < w.ps.mercyUntil) return false;
   // The blow that landed last (its attacker may already be in recoil / hit-stun).
   const last = w.lastEnemyContact;
-  if (last.id !== e.id && w.tick + mine - 1 - last.tick < T.attackSpacing) return false;
+  const shot = !!m.projectile;
+  const rest = w.blowCount > 0 && w.blowCount % 3 === 0 ? T.restBeat : 0;
+  const lastShot = !!w.get(last.id)?.arch?.ai.ranged;
+  if (last.id !== e.id && w.tick + mine - 1 - last.tick < (shot !== lastShot ? T.arrowSpacing : T.attackSpacing) + rest) return false;
   for (const f of w.fighters) {
     if (f === e || f.team !== 'enemy') continue;
     const left = ticksToContact(w, f) ?? (f.alive && f.act.kind === 'attack' && f.act.move && !f.act.move.feint && !f.act.move.projectile ? f.act.move.startup - f.act.t : null);
-    if (left !== null && Math.abs(mine - left) < T.attackSpacing) return false;
+    if (left !== null && Math.abs(mine - left) < (shot !== !!f.arch?.ai.ranged ? T.arrowSpacing : T.attackSpacing)) return false;
   }
   return true;
 }
@@ -236,18 +241,34 @@ function think(w: World, e: Fighter): void {
     } else if (plan) {
       const reach = plan.shape.kind === 'line' ? plan.shape.range : plan.shape.range;
       const want = Math.max(0.3, reach * 0.8 + (plan.lunge > 2 ? plan.lunge * 0.6 : 0));
-      if (gap <= want) {
-        // In reach: strike — unless an ally's blow is about to land (wait a beat, stay put).
-        if (tryAttack(w, e, plan)) {
+      // (once in reach, a small step back does not send him walking in again)
+      if (gap <= want + (b.held > 0 ? 0.55 : 0)) {
+        // In reach: strike — unless an ally's blow is about to land (wait a beat).
+        if (gap <= want + 0.1 && tryAttack(w, e, plan)) {
           b.plan = null;
+          b.held = 0;
           return;
         }
-        // (circling on guard while waiting for that beat)
-        e.vel = add(scale(rightOf(e.yaw), b.strafeDir * speed * 0.3), scale(norm(sub(p.pos, e.pos)), gap < want * 0.6 ? -speed * 0.2 : 0));
+        if (++b.held > T.tokenPatience) {
+          b.held = 0;
+          b.plan = null;
+          b.token = false;
+          b.cooldown = Math.round(w.rng.range(30, 60));
+          return;
+        }
+        // Circling on guard while waiting for that beat, near his own post (not round to the back).
+        const off = wrapPi(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - b.post);
+        if (off > 0.45) b.strafeDir = 1;
+        else if (off < -0.45) b.strafeDir = -1;
+        const back = Math.max(-1, Math.min(1, (gap - want * 0.8) * 2));
+        e.vel = add(scale(rightOf(e.yaw), b.strafeDir * speed * 0.26), scale(norm(sub(p.pos, e.pos)), back * speed * 0.25));
         keepApart(w, e);
         return;
       }
-      e.vel = scale(norm(sub(p.pos, e.pos)), speed * b.gaitPace);
+      b.held = 0;
+      // Someone running away is chased at a run.
+      const chase = gap > 3.2 && p.speed > 3 ? Math.max(1, Math.min(5, speed * 1.45) / speed) : 1;
+      e.vel = scale(norm(sub(p.pos, e.pos)), speed * b.gaitPace * chase);
       keepApart(w, e);
       return;
     }
@@ -305,13 +326,21 @@ function assignPosts(w: World, enemies: Fighter[]): void {
     mx += (e.pos.x - p.pos.x) / d;
     mz += (e.pos.z - p.pos.z) / d;
   }
-  // (surrounded evenly: keep facing where the player looks)
-  const mid = Math.hypot(mx, mz) > 0.2 ? Math.atan2(mx, mz) : p.yaw;
-  const rel = (e: Fighter) => wrapPi(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - mid);
-  const order = [...melee].sort((a, b) => rel(a) - rel(b) || a.id - b.id);
+  // The middle follows the group without jumps (surrounded evenly there is none: it stays put).
+  const pull = Math.hypot(mx, mz) / melee.length;
+  const now = Math.atan2(mx, mz);
+  if (Number.isNaN(w.fanMid)) w.fanMid = pull > 0.2 ? now : p.yaw;
+  else w.fanMid = wrapPi(w.fanMid + wrapPi(now - w.fanMid) * 0.1 * pull);
+  const mid = w.fanMid;
+  // Neighbours swap places only when they have clearly passed each other.
+  const key = (e: Fighter) => wrapPi(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - mid) + (e.brain!.posted ? wrapPi(e.brain!.post - mid) * 0.7 : 0);
+  const order = [...melee].sort((a, b) => key(a) - key(b) || a.id - b.id);
   const n = order.length;
-  const step = n > 1 ? Math.min(0.95, 2.4 / (n - 1)) : 0;
-  order.forEach((e, i) => (e.brain!.post = mid + (i - (n - 1) / 2) * step));
+  const step = n > 1 ? Math.min(0.95, w.settings.fan / (n - 1)) : 0;
+  order.forEach((e, i) => {
+    e.brain!.post = mid + (i - (n - 1) / 2) * step;
+    e.brain!.posted = true;
+  });
 }
 
 const wrapPi = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));

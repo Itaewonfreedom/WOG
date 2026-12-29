@@ -182,6 +182,7 @@ export function stepAttack(w: World, f: Fighter): void {
     if (!f.isPlayer && !m.projectile) {
       w.lastEnemyContact.tick = w.tick;
       w.lastEnemyContact.id = f.id;
+      w.blowCount++;
     }
     if (m.projectile) {
       w.emit({ type: 'swing', id: f.id, move: m });

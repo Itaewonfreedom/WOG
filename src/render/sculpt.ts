@@ -188,7 +188,7 @@ export function faceTex(s: FaceSpec): THREE.DataTexture {
     if (y < s.hairline) return (x + y) % 5 === 0 ? shade(s.hair, 1.35) : s.hair;
     if (d > 9.5 && y < 12) return (x * 3 + y) % 7 === 0 ? shade(s.hair, 1.35) : s.hair;
     if (d > 6.5 && y < 8 && s.hairline > 0) return s.hair;
-    if (s.beard !== undefined && ((y >= 13 && d < 5) || (y === 11 && d < 3.2 && d > 0.6) || (y === 12 && d > 2.6 && d < 5))) return s.beard;
+    if (s.beard !== undefined && ((y >= 13 && d < 7) || (y === 11 && d < 2.8) || (y === 12 && d > 2.4 && d < 7))) return s.beard;
     if (s.glow) {
       if (y === 8 && d > 1 && d < 5) return s.eye;
       if (y >= 6 && y <= 9 && d < 6.5) return deep;
@@ -204,6 +204,7 @@ export function faceTex(s: FaceSpec): THREE.DataTexture {
       if (s.old && ((y === 11 && d > 3.6 && d < 5.4) || (y === 4 && d < 3 && x % 2 === 0))) return dark;
     }
     if (y === 10 && d < 1.2) return dark;
+    if (y === 11 && d < 1.6) return dark;
     if (y === 12 && d < 2.4) return shade(s.skin, 0.62);
     if (y === 13 && d < 1.6) return blush;
     if (y >= 14 || (d > 5.6 && y > 10)) return dark;

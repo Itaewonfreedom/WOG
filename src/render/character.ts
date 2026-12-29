@@ -25,16 +25,19 @@ interface Look {
 }
 
 const LOOKS: Record<CharKind, Look> = {
-  player: { skin: 0xe2b088, cloth: 0x74a85a, cloth2: 0x4e4438, trim: 0xd0442f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x2f8064, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
+  player: { skin: 0xe2b088, cloth: 0x8dbd68, cloth2: 0x4e4438, trim: 0xd0442f, metal: 0xeef3f8, hat: 'hood', skirt: 'tunic', cape: 0x2b7a66, armor: false, weapon: 'shortsword', offhand: 'buckler', bulk: 1 },
   ronin: { skin: 0xcb966c, cloth: 0x4a7cc8, cloth2: 0x5a6484, trim: 0xf2e8cc, metal: 0xe6ecf2, hat: 'jingasa', skirt: 'hakama', cape: null, armor: false, weapon: 'katana', offhand: 'none', bulk: 1 },
   shield: { skin: 0xc99068, cloth: 0x9a6a44, cloth2: 0x5e5a64, trim: 0xb23a2e, metal: 0xd8dee5, hat: 'bowl', skirt: 'armor', cape: null, armor: true, weapon: 'shortyari', offhand: 'tate', bulk: 1.08 },
   spear: { skin: 0xd9a47e, cloth: 0x2fa098, cloth2: 0xa8824a, trim: 0xe0cf9c, metal: 0xe6ecf2, hat: 'jingasaDark', skirt: 'hakama', cape: null, armor: false, weapon: 'yari', offhand: 'none', bulk: 1 },
-  armored: { skin: 0xc79672, cloth: 0x50557c, cloth2: 0x3a3a4e, trim: 0xc9973a, metal: 0xeef2f6, hat: 'kabuto', skirt: 'armor', cape: null, armor: true, weapon: 'nodachi', offhand: 'none', bulk: 1.18 },
+  armored: { skin: 0xc79672, cloth: 0x50557c, cloth2: 0x52526e, trim: 0xc9973a, metal: 0xeef2f6, hat: 'kabuto', skirt: 'armor', cape: null, armor: true, weapon: 'nodachi', offhand: 'none', bulk: 1.18 },
   duelist: { skin: 0xd9a47e, cloth: 0x43387a, cloth2: 0x342e58, trim: 0xe0304a, metal: 0xe6ecf2, hat: 'mask', skirt: 'short', cape: null, armor: false, weapon: 'wakizashi', offhand: 'wakizashi', bulk: 0.95 },
   archer: { skin: 0xe6b48c, cloth: 0xeae2c8, cloth2: 0x3a4870, trim: 0xf0e6cc, metal: 0xe6ecf2, hat: 'band', skirt: 'hakama', cape: null, armor: false, weapon: 'knife', offhand: 'yumi', bulk: 0.98 },
-  boss: { skin: 0xc79672, cloth: 0xd03430, cloth2: 0x4c2c34, trim: 0xf0c050, metal: 0xf4f6fa, hat: 'kabutoBoss', skirt: 'armor', cape: 0x5a1218, armor: true, weapon: 'katana', offhand: 'none', bulk: 1.15 },
+  boss: { skin: 0xc79672, cloth: 0xb02a2c, cloth2: 0x6e3038, trim: 0xf0c050, metal: 0xf4f6fa, hat: 'kabutoBoss', skirt: 'armor', cape: 0x5e1820, armor: true, weapon: 'katana', offhand: 'none', bulk: 1.15 },
   dummy: { skin: 0xd8b878, cloth: 0xc8a468, cloth2: 0x9a7848, trim: 0x7a5632, metal: 0x888888, hat: 'straw', skirt: 'none', cape: null, armor: false, weapon: 'none', offhand: 'none', bulk: 1.05 },
 };
+
+/** The ranger's hood and cowl: a lighter, warmer green than the cloak below it. */
+const HOOD = 0x58b07c;
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3();
@@ -64,7 +67,7 @@ class Limb {
   }
 }
 
-const STEEL_GLOW = 0x4a5564;
+const STEEL_GLOW = 0x39434f;
 const steelMat = (c: number) => toonMat(c, { emissive: STEEL_GLOW });
 
 const BLOB_GEO = new THREE.CircleGeometry(1, 14);
@@ -72,7 +75,7 @@ const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x1a2030, transparent: tru
 const ARM = 0.58;
 /** Mouth of the scabbard on the left hip and the way it hangs (hip space). */
 const SHEATH_AT = new THREE.Vector3(0.165, 0.06, 0.07);
-const SHEATH_DIR = new THREE.Vector3(0.1, -0.5, -0.86).normalize();
+const SHEATH_DIR = new THREE.Vector3(0.12, -0.66, -0.74).normalize();
 /** Under a cloak the scabbard hangs steeper, along the thigh. */
 const SHEATH_LOW = new THREE.Vector3(0.24, -0.86, -0.36).normalize();
 const _e2 = new THREE.Vector3();
@@ -179,10 +182,15 @@ interface WeaponBuild {
   base: number;
 }
 
-function buildWeapon(kind: WeaponKind, look: Look): WeaponBuild {
+function buildWeapon(kind: WeaponKind): WeaponBuild {
   const g = new THREE.Group();
   // Blades are a touch oversized and self-lit: the weapon is what the eye must follow.
-  const steel = steelMat(look.metal);
+  // Bright cutting edge, grey flat, dark spine: it reads as ground steel, not as a white strip.
+  const straight = kind === 'shortsword' || kind === 'yari' || kind === 'shortyari';
+  const steel = toonMat(0xffffff, {
+    emissive: STEEL_GLOW,
+    map: paint(8, 6, (x, y) => (x === 3 || x === 4 ? 0xffffff : straight ? (x === 0 || x === 7 ? 0xffffff : y > 1 && kind === 'shortsword' && (x === 1 || x === 2 || x === 5 || x === 6) ? 0x9aa6b6 : 0xc2ccd8) : x === 0 || x === 7 ? 0x77828f : x === 1 || x === 6 ? 0xa9b4c2 : 0xd2dae4)),
+  });
   const wrap = toonMat(0x2c2622);
   const brass = toonMat(0xd9a93f);
   const wood = toonMat(0x8a5a34);
@@ -212,7 +220,7 @@ function buildWeapon(kind: WeaponKind, look: Look): WeaponBuild {
     case 'wakizashi': {
       const L = kind === 'nodachi' ? 1.1 : kind === 'katana' ? 0.78 : 0.5;
       const g0 = kind === 'wakizashi' ? 0.16 : kind === 'nodachi' ? 0.36 : 0.29;
-      const wd = kind === 'nodachi' ? 0.027 : 0.022;
+      const wd = kind === 'nodachi' ? 0.031 : 0.027;
       // Curved single edge (sori): the spine bows back, the edge (+z) leads.
       const rings: Ring[] = [];
       for (let i = 0; i <= 6; i++) {
@@ -301,7 +309,7 @@ function buildOffhand(kind: OffhandKind, look: Look): { group: THREE.Group; tip:
       return { group: g, tip: 0.48, base: -0.46 };
     }
     case 'wakizashi': {
-      const w = buildWeapon('wakizashi', look);
+      const w = buildWeapon('wakizashi');
       return { group: w.group, tip: w.tip, base: w.base };
     }
     case 'yumi': {
@@ -490,9 +498,13 @@ export class CharacterView {
       pouch.position.set(-0.146, -0.235, 0.03);
       onTorso(pouch);
       // Cowl of the hood lying on the shoulders, scarf at the throat.
-      onTorso(part(loft([[0.1, 0.2, 0.15, 0, -0.012], [0.165, 0.182, 0.13, 0, -0.012], [0.22, 0.135, 0.108, 0, -0.012], [0.275, 0.088, 0.088, 0, -0.01]], { seg: 14, n: 2.3, openBottom: true }), mt(foldTex(look.cape!, { w: 20, h: 6, every: 5, hem: shade(look.cape!, 0.7) }), THREE.DoubleSide)));
+      onTorso(part(loft([[0.055, 0.21, 0.178, 0, -0.03], [0.12, 0.208, 0.168, 0, -0.026], [0.18, 0.182, 0.142, 0, -0.018], [0.228, 0.135, 0.112, 0, -0.012], [0.275, 0.088, 0.088, 0, -0.01]], { seg: 14, n: 2.3, openBottom: true }), mt(foldTex(HOOD, { w: 20, h: 9, every: 5, trim: look.trim, hem: shade(HOOD, 0.68) }), THREE.DoubleSide)));
     }
     if (shinobi || player) onTorso(part(loft([[0.215, 0.098, 0.092, 0, 0.004], [0.255, 0.1, 0.098, 0, 0.006], [0.29, 0.082, 0.082, 0, 0.004]], { seg: 12 }), mt(foldTex(look.trim, { w: 12, h: 4, every: 4 }))));
+    if (look.armor && kind !== 'shield') {
+      // Throat guard: closes the gap between breastplate and mask.
+      onTorso(part(loft([[0.17, 0.125, 0.112, 0, 0.0], [0.23, 0.1, 0.1, 0, 0.004], [0.285, 0.082, 0.088, 0, 0.008]], { seg: 12, openBottom: true }), mt(paint(16, 6, (x, y) => (y === 0 ? look.trim : y % 2 ? shade(plate, 0.6) : x % 4 === 0 ? shade(plate, 0.8) : plate)), THREE.DoubleSide)));
+    }
     if (kimono) {
       // The collar stands off the neck.
       onTorso(part(loft([[0.17, 0.115, 0.09, 0, -0.012], [0.235, 0.086, 0.078, 0, -0.018], [0.275, 0.07, 0.07, 0, -0.022]], { seg: 12, openTop: true, openBottom: true, gap: [0.75, 0.55, 0.7] }), m(look.trim, { side: THREE.DoubleSide }), false));
@@ -559,9 +571,10 @@ export class CharacterView {
     this.lArmL = bareL ? new Limb(loft([[-0.03, 0.043, 0.043], [0.25, 0.05, 0.049], [0.45, 0.047, 0.047], [0.5, 0.05, 0.05], [0.92, 0.038, 0.039], [1, 0.034, 0.036]], { seg: 10 }), mt(paint(8, 10, (_x, y) => (y < 5 ? (y === 4 ? 0x2a2024 : 0x3a3a5c) : look.skin)))) : new Limb(fore[1], foreMat);
 
     // ── Legs ──
-    const legCloth = player ? 0x5e5142 : look.cloth2;
-    const thighMat = mt(foldTex(legCloth, { w: 10, h: 8, every: 5 }));
-    const thigh = () => loft(B([[-0.08, 0.05, 0.055], [0.04, 0.09, 0.099], [0.35, 0.087, 0.096, 0, 0.004], [0.75, 0.067, 0.072], [1.02, 0.056, 0.058]]), { seg: 10 });
+    const legCloth = player ? 0x927a5a : look.cloth2;
+    // (armour: small plates on cloth over the thigh)
+    const thighMat = mt(look.armor ? paint(12, 10, (x, y) => (y === 6 || y === 9 ? shade(look.trim, 0.85) : y > 3 && y < 9 && x % 3 !== 0 ? shade(plate, 0.9) : x % 5 === 0 ? shade(legCloth, 0.75) : legCloth) ) : foldTex(legCloth, { w: 10, h: 8, every: 5 }));
+    const thigh = () => loft(B([[-0.08, 0.05, 0.055], [0.04, 0.096, 0.106], [0.35, 0.093, 0.103, 0, 0.005], [0.75, 0.077, 0.083, 0, 0.003], [1.02, 0.063, 0.066]]), { seg: 10 });
     this.thighR = new Limb(thigh(), thighMat);
     this.thighL = new Limb(thigh(), thighMat);
     const boots = player || look.armor;
@@ -585,16 +598,24 @@ export class CharacterView {
     for (const l of [this.uArmR, this.lArmR, this.uArmL, this.lArmL, this.thighR, this.shinR, this.thighL, this.shinL]) this.root.add(l.mesh);
     // Elbow and knee: a rounded joint closes the gap where two bones meet at an angle.
     for (let i = 0; i < 4; i++) {
-      const r = (i < 2 ? 0.047 : 0.057) * bulk;
+      const r = (i < 2 ? 0.047 : 0.064) * bulk;
       const j = part(loft([[-r, r * 0.3, r * 0.3], [-r * 0.7, r * 0.72, r * 0.72], [0, r, r], [r * 0.7, r * 0.72, r * 0.72], [r, r * 0.3, r * 0.3]], { seg: 8 }), i === 1 && bareL ? skin : i < 2 ? sleeve : thighMat, false);
       this.joints.push(j);
       this.root.add(j);
     }
     // Fists: along the forearm, knuckles forward.
     const fist = () => loft([[-0.055, 0.03, 0.032], [-0.03, 0.036, 0.042], [0.012, 0.04, 0.05], [0.042, 0.034, 0.044], [0.052, 0.018, 0.026]], { seg: 8, n: 3 });
-    const handMat = player ? m(0x855a38) : straw ? m(look.cloth) : skin;
+    const handC = player ? 0x855a38 : straw ? look.cloth : look.skin;
+    // Four fingers wrapped round the grip: shadow lines between them.
+    const handMat = mt(paint(12, 6, (x, y) => (y >= 3 && x % 3 === 0 ? shade(handC, 0.62) : y === 2 ? shade(handC, 1.12) : handC)));
     this.handRMesh = part(fist().scale(0.88, 0.95, 0.88), handMat);
     this.handLMesh = part(fist().scale(0.88, 0.95, 0.88), handMat);
+    for (const [h, s] of [[this.handRMesh, 1], [this.handLMesh, -1]] as const) {
+      const thumb = part(loft([[-0.03, 0.011, 0.012], [0.0, 0.013, 0.015], [0.026, 0.008, 0.01]], { seg: 6 }), m(shade(handC, 1.08)), false);
+      thumb.position.set(s * 0.024, 0.002, 0.034);
+      thumb.rotation.set(0.5, 0, s * 0.5);
+      h.add(thumb);
+    }
     // Shoes: heel to toe along +z.
     const sole = boots ? 0x54382a : straw ? look.cloth2 : 0xe6dfd0;
     const footMat = straw ? m(look.cloth2) : boots ? m(sole) : mt(paint(8, 10, (x, y) => (y === 3 || y === 4 ? 0x8a6a40 : x === 0 || x === 7 ? 0xa8894e : sole)));
@@ -664,7 +685,7 @@ export class CharacterView {
       this.root.add(this.skirt);
     }
     if (look.cape !== null) {
-      this.cape = new Cape((player ? 0.6 : 0.68) * bulk, player ? 0.86 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? shade(look.cape!, 1.35) : y === 17 ? shade(look.cape!, 0.7) : y === 1 || y === 2 ? shade(look.cape!, 1.3) : [4, 11, 17].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 0.95) ? shade(look.cape!, 0.62) : [6, 13, 19].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 0.6) ? shade(look.cape!, 1.26) : player && x > 13 && x < 17 && y > 11 && y < 15 ? (x === 14 || y === 12 ? 0x5a6a48 : 0x6f8458) : look.cape!)), THREE.DoubleSide));
+      this.cape = new Cape((player ? 0.56 : 0.68) * bulk, player ? 0.78 : 1.0, mt(paint(22, 20, (x, y) => (y >= 18 ? (player ? look.trim : 0xd9a93f) : x === 0 || x === 21 ? shade(look.cape!, 1.35) : y === 17 ? shade(look.cape!, 0.7) : y === 1 || y === 2 ? shade(look.cape!, 1.3) : [4, 11, 17].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 0.95) ? shade(look.cape!, 0.6) : [6, 13, 19].some((q) => Math.abs(x - 10.5 - (q - 10.5) * (0.55 + y * 0.03)) < 1.1) ? shade(look.cape!, 1.42) : player && x > 13 && x < 17 && y > 11 && y < 15 ? (x === 14 || y === 12 ? 0x5a6a48 : 0x6f8458) : look.cape!)), THREE.DoubleSide));
       this.root.add(this.cape.group);
     }
     if (kind === 'boss') {
@@ -679,9 +700,11 @@ export class CharacterView {
         this.shoulderPads.push(pad);
         this.root.add(pad);
       }
+      const lacquer = plate;
       // Cuirass (dō).
       this.chestPlate = part(loft(B(TORSO.slice(1, 7), bulk, 0.014), { seg: 16, n: 2.7, openTop: true, openBottom: true }), mt(paint(28, 14, (x, y) => {
         const d = Math.abs(x - 13.5);
+        const plate = kind === 'boss' ? 0x3a2228 : lacquer;
         // Lacquered breastplate: one laced band at the top, one at the waist, a crest on the chest.
         if (y === 0 || y === 13) return look.trim;
         if (y === 1) return x % 2 ? look.trim : shade(plate, 0.6);
@@ -701,15 +724,15 @@ export class CharacterView {
     blob.name = 'blob';
     this.root.add(blob);
 
-    const wb = buildWeapon(look.weapon, look);
+    const wb = buildWeapon(look.weapon);
     this.weapon = wb.group;
     this.weaponTip = wb.tip;
     this.weaponBase = wb.base;
     this.root.add(this.weapon);
     if (look.weapon === 'shortsword' || look.weapon === 'katana' || look.weapon === 'wakizashi') {
-      const L = look.weapon === 'katana' ? 0.8 : look.weapon === 'wakizashi' ? 0.52 : 0.66;
+      const L = look.weapon === 'katana' ? 0.74 : look.weapon === 'wakizashi' ? 0.52 : 0.66;
       const curve = look.weapon === 'shortsword' ? 0 : 0.06;
-      const rings: Ring[] = [0, 0.33, 0.66, 0.95, 1].map((u) => [0.02 + L * u, u === 1 ? 0.008 : 0.023, u === 1 ? 0.02 : player ? 0.054 - 0.008 * u : 0.036, 0, -curve * u * u]);
+      const rings: Ring[] = [0, 0.33, 0.66, 0.95, 1].map((u) => [0.02 + L * u, u === 1 ? 0.008 : 0.019, u === 1 ? 0.018 : player ? 0.046 - 0.008 * u : 0.029, 0, -curve * u * u]);
       const c = player ? 0x5a3a26 : kind === 'boss' ? 0x5a1218 : 0x2a2430;
       this.scabbard = part(loft(rings, { seg: 8 }), mt(paint(4, 10, (_x, y) => (y === 0 || y === 9 ? 0xd9a93f : y === 7 && !player ? look.trim : c))));
       this.root.add(this.scabbard);
@@ -835,7 +858,7 @@ export class CharacterView {
         const x = Math.max(0, Math.min(w - 1, cx + Math.round((Math.random() - 0.5) * 3)));
         const y = Math.max(0, Math.min(h - 1, cy - (k >> 1)));
         const i = (y * w + x) * 4;
-        const c = k % 3 ? 0x8e161a : 0x5e0c12;
+        const c = k % 3 ? 0xb0181e : 0x740c14;
         data[i] = c >> 16;
         data[i + 1] = (c >> 8) & 255;
         data[i + 2] = c & 255;
@@ -968,14 +991,14 @@ export class CharacterView {
     switch (look.hat) {
       case 'hood': {
         // A cloth hood framing the face, with a soft point behind; scarf up over nose and mouth.
-        const c = look.cape!;
+        const c = HOOD;
         add(
           part(
             loft(
               [[-0.16, 0.096, 0.098, 0, -0.014], [-0.08, 0.108, 0.118, 0, -0.016], [0.01, 0.108, 0.122, 0, -0.014], [0.08, 0.104, 0.12, 0, -0.014], [0.122, 0.078, 0.096, 0, -0.02], [0.144, 0.028, 0.044, 0, -0.026]],
               { seg: 16, gap: [0.72, 0.82, 0.84, 0.74, 0.42, 0.05] },
             ),
-            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? shade(c, 1.5) : y >= 10 ? shade(c, 0.62) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.92) : shade(c, 1.2))), THREE.DoubleSide),
+            mt(paint(20, 12, (x, y) => (x === 0 || x === 19 ? shade(c, 1.3) : y >= 10 ? shade(c, 0.7) : x === 9 || x === 10 ? shade(c, 0.74) : (x + (y >> 2)) % 5 === 0 ? shade(c, 0.86) : c)), THREE.DoubleSide),
           ),
         );
         // The hood's slack lies folded at the nape.
@@ -1023,7 +1046,7 @@ export class CharacterView {
         // Visor, neck guard flaring over the shoulders, turned-back wings.
         const visor = add(part(loft([[-0.01, 0.142, 0.075], [0.004, 0.128, 0.06]], { seg: 12, n: 2.4 }), m(shade(bowl, 1.3))), 0, 0.042, 0.092);
         visor.rotation.x = 0.35;
-        add(part(loft([[-0.13, 0.205, 0.2, 0, -0.03], [-0.07, 0.175, 0.178, 0, -0.022], [-0.01, 0.146, 0.156, 0, -0.012], [0.045, 0.126, 0.138]], { seg: 16, openTop: true, openBottom: true, gap: [1.15, 1.1, 1.05, 1.0] }), mt(paint(28, 12, (x, y) => (y === 11 ? look.trim : y % 6 === 5 ? shade(look.cloth, 0.3) : y % 6 === 4 && x % 2 ? (boss ? 0x1a1216 : shade(look.trim, 0.62)) : shade(look.cloth, y % 6 === 0 ? 0.95 : 0.7))), THREE.DoubleSide)));
+        add(part(loft([[-0.182, 0.232, 0.222, 0, -0.04], [-0.13, 0.208, 0.203, 0, -0.03], [-0.07, 0.175, 0.178, 0, -0.022], [-0.01, 0.146, 0.156, 0, -0.012], [0.045, 0.126, 0.138]], { seg: 16, openTop: true, openBottom: true, gap: [1.25, 1.15, 1.1, 1.05, 1.0] }), mt(paint(28, 12, (x, y) => (y === 11 ? look.trim : y % 6 === 5 ? shade(look.cloth, 0.3) : y % 6 === 4 && x % 2 ? (boss ? 0x1a1216 : shade(look.trim, 0.62)) : shade(look.cloth, y % 6 === 0 ? 0.95 : 0.7))), THREE.DoubleSide)));
         for (const x of [-1, 1]) {
           const w = add(box(0.05, 0.075, 0.014, m(look.cloth)), x * 0.142, 0.03, 0.062);
           w.rotation.set(0, x * 0.7, x * 0.12);

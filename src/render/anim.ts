@@ -346,8 +346,8 @@ const K = {
   standoffCharge: { hand: [-0.1, 1.7, 0.0], blade: [0, 0.6, -0.8], lean: 0.35, pelvisY: 0.84, step: 0.35 } as Key,
   issenStrike: { hand: [-0.1, 1.1, 0.5], blade: [0.2, -0.1, 1], edge: [0, 1, 0], torso: 0.1, lean: 0.35, pelvisY: 0.8, step: 0.45 } as Key,
   issenZanshin: { hand: [-0.5, 1.12, -0.02], blade: [-0.82, -0.15, -0.55], edge: [0, 1, 0], torso: -0.7, lean: 0.22, pelvisY: 0.76, step: 0.6, lhand: [0.3, 1.1, 0.3], head: 0.4 } as Key,
-  walkRanger: { hand: [-0.33, 0.84, 0.04], blade: [-0.05, -0.45, 1], lhand: [0.34, 0.88, 0.04], lblade: [0.9, 0.1, 0.3] } as Key,
-  runRanger: { hand: [-0.3, 0.98, -0.05], blade: [-0.15, -0.25, -1], lhand: [0.26, 1.05, 0.2] } as Key,
+  walkRanger: { hand: [-0.27, 0.85, 0.05], blade: [-0.08, -0.5, 1], lhand: [0.28, 0.86, 0.05], lblade: [0.95, 0.1, 0.2] } as Key,
+  runRanger: { hand: [-0.27, 0.99, 0.03], blade: [-0.15, -0.25, -1], lhand: [0.25, 1.03, 0.05] } as Key,
   archerDraw: { lhand: [0.08, 1.48, 0.55], lblade: [0.1, 1, 0.1], ledge: [0, 0, 1], torso: 0.5, pelvisY: 0.9, head: -0.4, step: 0.12 } as Key,
   // Victims
   stunned: { hand: [-0.3, 0.7, 0.3], blade: [-0.1, -0.9, 0.3], lhand: [0.3, 0.8, 0.25], lean: 0.35, pelvisY: 0.74, headPitch: 0.3, step: 0.2 } as Key,
@@ -1657,6 +1657,14 @@ export class Animator {
     this.strollK += ((k === 'free' ? walk * (1 - run) : 0) - this.strollK) * carry;
     this.runArmK += ((k === 'free' ? run : 0) - this.runArmK) * carry;
     if (this.family === 'ranger' && k === 'free') this.carrySword(out);
+    if (k === 'free') {
+      // The half-turned chest of the fighting stance squares up on the move: both shoulders swing alike.
+      const square = 1 - Math.min(1, this.strollK + this.runArmK) * (this.family === 'ranger' || this.family === 'archer' || this.family === 'dual' ? 0.95 : 0.6);
+      const was = out.pelvisYaw + out.torsoYaw;
+      out.torsoYaw *= square;
+      out.pelvisYaw *= square;
+      out.headYaw += was - (out.pelvisYaw + out.torsoYaw);
+    }
     if (!moving) return;
     const g = this.planter.gait;
     const split = this.planter.split;
@@ -1676,16 +1684,21 @@ export class Animator {
     const twist = split * (0.12 * walk + 0.1 * run);
     this.gaitYaw = -twist;
     out.pelvisYaw -= twist;
-    out.torsoYaw += twist * (two ? 2.5 : 2.5);
-    out.headYaw -= twist * 1.1;
-    out.roll += g * 0.035 * style.sway * walk;
+    out.torsoYaw += twist * (1.75 + 0.35 * run);
+    out.headYaw -= twist * (0.75 + 0.35 * run);
+    // The chest leans back over the middle while the hips shift: the head travels almost straight.
+    // (a twist about a leaning spine, not about the vertical: the head stays over the hips)
+    out.roll += Math.sin(out.lean) * twist * (0.75 + 0.35 * run) - g * 0.014 * style.sway * walk;
     // Arms swing against the legs and ride up at the ends of the swing.
-    const arm = (0.19 * walk + 0.05 * run) * (two ? 0.34 : 1);
+    const arm = (0.17 * walk + 0.08 * run) * (two ? 0.34 : 1);
+    const high = split * split;
     out.handR.z += split * arm;
     out.handL.z -= split * arm * 1.2;
     // Forward hands ride up, trailing hands drop (the forearm swings from the elbow).
-    out.handR.y += split * 0.07 * run * (two ? 0.3 : 1) + this.planter.bob * (two ? 0.028 : 0.012);
-    out.handL.y -= split * 0.08 * run * (two ? 0.3 : 1) - this.planter.bob * 0.012;
+    // Both ends of a pendulum are higher than its middle.
+    const arc = two ? 0 : 0.035 * walk * high;
+    out.handR.y += arc + split * 0.1 * run * (two ? 0.3 : 1) + this.planter.bob * (two ? 0.028 : 0.012);
+    out.handL.y += arc - split * 0.1 * run * (two ? 0.3 : 1) + this.planter.bob * 0.012;
     out.bladeR.y += split * (two ? 0.07 * walk : 0.14 * run);
     out.bladeR.normalize();
     this.fixHands(out);
@@ -1694,7 +1707,7 @@ export class Animator {
   /** Strolling, the sword arm hangs with the point low; running, the blade trails behind. The two
    *  carries are joined through “point down”, not by waving the blade round the side. */
   private carrySword(out: Pose): void {
-    const w1 = this.strollK * 0.75;
+    const w1 = this.strollK * 0.9;
     if (w1 > 0.001) {
       const key = this.kp(K.walkRanger);
       out.handR.lerp(key.handR, w1);
@@ -1705,11 +1718,24 @@ export class Animator {
     if (k2 > 0.001) {
       const key = this.kp(K.runRanger);
       out.handR.lerp(key.handR, k2);
-      out.handL.lerp(key.handL, k2 * 0.7);
+      out.handL.lerp(key.handL, k2 * 0.9);
       if (k2 < 0.5) slerpDir(out.bladeR, BLADE_DOWN, k2 * 2, out.bladeR);
       else slerpDir(_v1.copy(BLADE_DOWN), key.bladeR, k2 * 2 - 1, out.bladeR);
     }
   }
+
+  /**
+   * The heading the body is drawn at. The rules may face someone about at once (a guard raised
+   * against a blow from behind); a body needs a few ticks for that.
+   */
+  drawYaw(target: number, dt: number): number {
+    if (Number.isNaN(this.drawnYaw)) this.drawnYaw = target;
+    const d = wrapAngle(target - this.drawnYaw);
+    const max = 25 * dt;
+    this.drawnYaw = Math.abs(d) <= max ? target : wrapAngle(this.drawnYaw + Math.sign(d) * max);
+    return this.drawnYaw;
+  }
+  private drawnYaw = NaN;
 
   private feetMode(f: Fighter, p: Pose, t: number): FeetMode {
     // Whole-body rotations are compared wrapped: the end of a 360° roll is upright again.
@@ -1804,12 +1830,12 @@ export class Animator {
         // down at all times; from a jog on both feet leave the ground between steps. Sideways the
         // legs spread less than they stride: shorter, quicker side steps.
         const guarded = a.kind === 'guard' || a.kind === 'aim' ? 0.8 : 1;
-        const base = 1.2 * Math.pow(Math.max(0.3, speed), 0.42);
+        const base = 1.12 * Math.pow(Math.max(0.3, speed), 0.42);
         const pace = base + (Math.max(base, 0.5 * speed + 0.4) - base) * run;
         P.stride = pace * style.stride * (1 - 0.34 * Math.min(1, Math.abs(lx))) * (lz < -0.3 ? 0.8 : 1) * guarded;
         // How far a planted foot may travel under the body before the leg runs out.
         const fw = clamp01(lz * 1.4);
-        const reach = 0.6 + 0.24 * fw;
+        const reach = 0.6 + (0.27 - 0.03 * run) * fw;
         if (fw < 0.5) P.stride = Math.min(P.stride, 1.2);
         P.swing = Math.min(0.74, Math.max(style.swing + (0.66 - style.swing) * run, 1 - reach / P.stride));
         P.landAhead = 0.5 - 0.1 * fw;

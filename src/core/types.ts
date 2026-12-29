@@ -137,6 +137,9 @@ export interface Brain {
   strafeTimer: number;
   /** Bearing around the player this enemy waits at (rad), and its own wandering from it. */
   post: number;
+  posted: boolean;
+  /** Ticks spent in reach waiting for an opening. */
+  held: number;
   drift: number;
   reach: number;
   /** Personal walking pace (×). */

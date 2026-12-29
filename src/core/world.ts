@@ -71,6 +71,8 @@ export interface WorldSettings {
   enemyDamage: number;
   /** 보통·쉬움: no feints, and a raised buckler still takes half of a blue blow. */
   forgiving: boolean;
+  /** Widest spread of the waiting enemies around the player (rad); narrow screens ask for less. */
+  fan: number;
   /** 어려움: every act fields its full group. */
   fullWaves: boolean;
 }
@@ -106,10 +108,14 @@ export class World {
   readonly ps: PlayerState;
   readonly buffer = new InputBuffer();
   readonly rng: Rng;
-  readonly settings: WorldSettings = { windowScale: 1, invincible: false, enemyDamage: 1, forgiving: false, fullWaves: true };
+  readonly settings: WorldSettings = { windowScale: 1, invincible: false, enemyDamage: 1, forgiving: false, fan: 2.4, fullWaves: true };
   /** The last enemy melee blow that reached its contact tick (박자 규칙: spacing also holds after
    *  that attacker was deflected or interrupted and its action is gone). */
   lastEnemyContact = { tick: -9999, id: -1 };
+  /** Enemy blows that have reached the player so far (landed or not): every third is followed by a rest. */
+  blowCount = 0;
+  /** Middle bearing of the enemies' fan around the player (NaN: no fight yet). */
+  fanMid = NaN;
   /** What last hurt the player (shown on the defeat screen). */
   lastBlow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean; standoff?: boolean } | null = null;
   readonly stats: Stats = { deflects: 0, flows: 0, issens: 0, maxIssenChain: 0, finishers: 0, headshots: 0, kills: 0, perfectDodges: 0, effectiveHits: 0, badHits: 0, standoffKills: 0, damageTaken: 0, time: 0 };
@@ -406,10 +412,11 @@ export class World {
       case 'aim':
       case 'heal':
       case 'fear': {
-        // Bodies have mass: full speed takes about 0.12 s, stopping a little less.
+        // Bodies have mass: full speed takes about 0.2 s, a runner needs a third of a second to stop.
         const dv = sub(f.vel, f.gait);
         const l = len(dv);
-        const max = len(f.vel) > len(f.gait) ? T.accel : T.brake;
+        // (changing direction pushes off as hard as starting; only letting go coasts to a halt)
+        const max = len(f.vel) > 0.35 * len(f.gait) ? T.accel : T.brake + T.brakeRun * len(f.gait);
         f.gait = l <= max ? { ...f.vel } : add(f.gait, scale(dv, max / l));
         move = scale(f.gait, DT);
         break;

@@ -139,7 +139,9 @@ export const T = {
   runSpeed: 5.4,
   /** Change of walking / running speed per tick (m/s): speeding up, slowing down. */
   accel: 0.45,
-  brake: 0.48,
+  brake: 0.2,
+  /** …plus this much per m/s: a runner digs in harder than a walker. */
+  brakeRun: 0.03,
   /** Facing an enemy: share of the full speed when stepping sideways / backward. */
   strafeSpeed: 0.68,
   backSpeed: 0.5,
@@ -157,6 +159,12 @@ export const T = {
   glintLead: 20,
   /** 박자 규칙: two enemies' blows never land closer together than this (ticks). */
   attackSpacing: 40,
+  /** The same between an arrow and a blow (the arrow is seen coming from far off). */
+  arrowSpacing: 36,
+  /** 숨 고르기: extra ticks after every third blow. */
+  restBeat: 60,
+  /** A committed attacker that finds no opening for this long lets someone else try. */
+  tokenPatience: 110,
   /** 타이밍 링: every enemy melee attack shows a ring that closes at this constant pace and
    *  touches its target circle on the contact tick (ticks from fully open to contact). */
   telegraphLead: 48,

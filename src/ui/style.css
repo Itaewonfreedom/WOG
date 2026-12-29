@@ -294,8 +294,12 @@ body.kurosawa.cine .letterbox {
   animation: pulse 0.35s infinite alternate;
 }
 .enemy-tag .nm {
-  font-size: 11px;
-  opacity: 0.85;
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: rgba(12, 10, 8, 0.5);
+  font-size: 12px;
+  opacity: 0.95;
   text-shadow: 0 1px 3px #000;
   white-space: nowrap;
 }
@@ -488,6 +492,8 @@ body.kurosawa.cine .letterbox {
   line-height: 1.1;
 }
 #wave .s {
+  word-break: keep-all;
+  text-wrap: balance;
   font-size: 15px;
   opacity: 0.85;
   margin-top: 4px;
@@ -873,6 +879,12 @@ body.touch-ui .touch {
   margin: -23px 0 0 -23px;
   border-radius: 50%;
   background: var(--paper-dim);
+}
+.ring-under .t-btns .t-b:not([data-b='guard']):not([data-b='dodge']) {
+  opacity: 0.3;
+}
+.t-btns .t-b {
+  transition: opacity 0.12s;
 }
 .t-btns {
   position: absolute;

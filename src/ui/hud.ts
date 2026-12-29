@@ -315,6 +315,7 @@ export class Hud {
     }
 
     // Enemy tags.
+    let under = false;
     const seen = new Set<number>();
     for (const f of world.fighters) {
       if (f.team !== 'enemy' || !f.alive) continue;
@@ -324,6 +325,8 @@ export class Hud {
       let tag = this.tags.get(f.id);
       if (!tag) tag = this.makeTag(f);
       seen.add(f.id);
+      // An attacker behind the thumb buttons: they fade while his ring closes.
+      if (w > h && ringOn(f.id) && s.ok && s.x > w - 290 && s.y > h * 0.3) under = true;
       const visible = s.ok && dist < 26 && !f.is('finished');
       tag.root.style.opacity = visible ? '1' : '0';
       if (!visible) continue;
@@ -353,6 +356,7 @@ export class Hud {
           kind === 'hajiki' ? `튕기기 일섬 ${this.k('slash')}` : kind === 'flow' ? `흘려베기 ${this.k('slash')}` : `피니쉬 ${this.k('slash')}<span style="font-size:14px">일도양단</span> ${this.k('thrust')}<span style="font-size:14px">관통</span>`;
       }
     }
+    document.body.classList.toggle('ring-under', under);
     for (const [id, tag] of this.tags) {
       if (!seen.has(id)) {
         tag.root.remove();
