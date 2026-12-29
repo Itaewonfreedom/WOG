@@ -65,7 +65,7 @@ function figureLight(shader: { fragmentShader: string; uniforms: Record<string, 
         if ( gl_FrontFacing && rimEdge > 0.62 && rimSun > 0.1 ) outgoingLight += directionalLights[ 0 ].color * ( 0.05 + 0.1 * diffuseColor.rgb );
       #endif
       // Evening haze: figures further off sink a little into the dusk.
-      outgoingLight = mix( outgoingLight, vec3( 0.62, 0.42, 0.42 ), clamp( ( length( vViewPosition ) - 8.0 ) / 48.0, 0.0, 0.22 ) );
+      outgoingLight = mix( outgoingLight, vec3( 0.62, 0.42, 0.42 ), clamp( ( length( vViewPosition ) - 12.0 ) / 60.0, 0.0, 0.16 ) );
       #include <opaque_fragment>`,
     );
 }

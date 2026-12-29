@@ -1946,7 +1946,7 @@ describe('리뷰 회귀 6', () => {
   });
 
   it('머리 텍스처: 얼굴은 좌우 대칭이고 앞쪽 한가운데에, 머리카락은 뒤통수에 있다', () => {
-    const ch = new CharacterView('ronin', new THREE.Texture());
+    const ch = new CharacterView('archer', new THREE.Texture());
     const mesh = (ch as unknown as { head: THREE.Group }).head.getObjectByName('face') as THREE.Mesh;
     const map = (mesh.material as THREE.MeshToonMaterial).map as THREE.DataTexture;
     const { width: w, height: h } = map.image;
@@ -1960,6 +1960,24 @@ describe('리뷰 회귀 6', () => {
     let best = 0;
     for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > pos.getZ(best)) best = i;
     expect(uv.getX(best)).toBeCloseTo(0.5, 5);
+  });
+
+  it('맞으면 옷에 피가 배고(끝없이 늘지는 않는다), 빈사면 차림이 흐트러지고, 죽으면 눈을 감는다', () => {
+    const ch = new CharacterView('ronin', new THREE.Texture());
+    const c = ch as unknown as { torso: THREE.Group; hatMesh: THREE.Object3D; eyes: { mat: THREE.MeshToonMaterial; shut: THREE.Texture } };
+    const map = (c.torso.children[0] as THREE.Mesh).material as THREE.MeshToonMaterial;
+    const before = Array.from((map.map as THREE.DataTexture).image.data as Uint8Array);
+    const changed = () => Array.from((map.map as THREE.DataTexture).image.data as Uint8Array).filter((v, i) => v !== before[i]).length;
+    ch.bloody(1, 5);
+    const one = changed();
+    expect(one).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i++) ch.bloody(-1, 7);
+    expect(changed()).toBeLessThan(before.length * 0.2);
+    ch.setHealth(0.2);
+    expect(Math.abs(c.hatMesh.rotation.z)).toBeGreaterThan(0.1);
+    ch.setHealth(0);
+    for (let i = 0; i < 30; i++) ch.applyPose(basePose(), 0, 1 / 60);
+    expect(c.eyes.mat.map).toBe(c.eyes.shut);
   });
 
   it('인물을 치우면 만든 지오메트리·재질·텍스처가 모두 해제된다 (공유 자원 제외)', () => {

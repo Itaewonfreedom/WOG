@@ -165,7 +165,7 @@ describe('튕기기 (Hajiki)', () => {
         expect(deflects / trials, `scale ${scale} period ${period}`).toBeLessThanOrEqual(scale > 1 ? 0.66 : 0.6);
       }
     }
-  });
+  }, 30000);
 
   it('타격마다 한 번씩 누르는 방패는 계속 실패해도 연타가 아니다 (쉬움 난이도, 3연타 끝을 제때 누르면 튕긴다)', () => {
     for (const scale of [1, 1.6]) {

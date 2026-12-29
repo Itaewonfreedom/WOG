@@ -536,6 +536,7 @@ export class Game {
       v.char.root.scale.setScalar(f.size);
       v.char.applyPose(pose, f.speed, simDt);
       if (f.phase === 2) v.char.shatterArmor();
+      v.char.setHealth(f.isPlayer && f.alive ? 1 : f.hp / f.maxHp);
       // Hit flash
       // One short blink per blow — the body shows the rest.
       if (f.hitFlash > v.lastFlash) v.flash = 1;
@@ -766,6 +767,7 @@ export class Game {
       const wz = -Math.sin(att.yaw) * sg;
       lat = wx * c - wz * s;
     }
+    if (this.settings.blood) tv.char.bloody(Math.sign(dx * c - dz * s) || (Math.random() < 0.5 ? -1 : 1), heavy ? 7 : 4);
     tv.anim.onHit(tgt, (dx * c - dz * s) / l, (dx * s + dz * c) / l, lat, type, heavy, vert);
   }
 

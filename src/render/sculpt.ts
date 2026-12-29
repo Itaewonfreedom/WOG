@@ -165,6 +165,12 @@ export interface FaceSpec {
   beard?: number;
   /** Paint a cloth band across the brow. */
   band?: number;
+  /** −1 fierce (inner ends low) … 1 mild. */
+  browTilt?: number;
+  scar?: boolean;
+  old?: boolean;
+  /** Eyelids down (blink, dead). */
+  closed?: boolean;
 }
 
 export const FACE_W = 32;
@@ -188,11 +194,14 @@ export function faceTex(s: FaceSpec): THREE.DataTexture {
       if (y >= 6 && y <= 9 && d < 6.5) return deep;
     } else {
       // Brow slanting to the nose, dark lash line, two rows of open eye.
-      if (y === 5 && d > 1.1 && d < 4.4) return s.brow;
-      if (y === 7 && d > 1 && d < 4.6) return shade(s.skin, 0.42);
-      if (y === 8 && d > 0.9 && d < 4.6) return d < 1.9 || d > 3.6 ? 0xfbf4ea : s.eye;
-      if (y === 9 && d > 0.9 && d < 4.6) return d < 1.9 || d > 3.6 ? 0xe4d6c6 : shade(s.eye, 0.7);
-      if (y === 10 && d > 1.4 && d < 4.4) return dark;
+      const tilt = s.browTilt ?? 0;
+      const browY = 5 + (tilt < 0 && d < 3 ? 1 : 0) + (tilt > 0 && d > 4 ? 1 : 0);
+      if (s.scar && x > 10 && x < 14 && y > 2 && y < 12 && Math.abs(x - 13.4 + (y - 3) * 0.32) < 0.6) return 0xa85a4a;
+      if (y === browY && d > 1.1 && d < 5) return s.brow;
+      if (y === 7 && d > 1.1 && d < 5) return shade(s.skin, s.closed ? 0.8 : 0.42);
+      if (y === 8 && d > 1.1 && d < 5) return s.closed ? shade(s.skin, 0.5) : d > 2 && d < 4 ? s.eye : 0xf6eee2;
+      if (y === 9 && d > 1.4 && d < 4.8) return dark;
+      if (s.old && ((y === 11 && d > 3.6 && d < 5.4) || (y === 4 && d < 3 && x % 2 === 0))) return dark;
     }
     if (y === 10 && d < 1.2) return dark;
     if (y === 12 && d < 2.4) return shade(s.skin, 0.62);
@@ -210,27 +219,20 @@ export function foldTex(c: number, o: { w?: number; h?: number; every?: number; 
   const h = o.h ?? 12;
   const every = o.every ?? 4;
   const rows = o.hemRows ?? 1;
+  // Folds on near-white cloth would look like stains at full strength.
+  const pale = ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255) > 600;
   return paint(w, h, (x, y) => {
     if (o.trim !== undefined && y >= h - rows) return o.trim;
     if (o.hem !== undefined && y >= h - rows - 1) return o.hem;
     // Knife pleats: a dark fold, a lit edge, a flat.
     if (o.deep) {
+      // The dividing pleat between the trouser legs, front and back.
+      if (y > h * 0.3 && (x < 1 || x === w - 1 || Math.abs(x - w / 2 + 0.5) < 1)) return shade(c, 0.42);
       const q = (x + 4) % every;
       return shade(c, q === 0 ? 0.55 : q === 1 ? 1.22 : q < every / 2 ? 1.06 : q === every - 1 ? 0.8 : 0.94);
     }
     const f = (x + (y > h / 2 ? 1 : 0)) % every;
-    return f === 0 ? shade(c, 0.76) : f === 1 ? shade(c, 1.1) : c;
-  });
-}
-
-/** Lamellar armour: rows of plates laced together. */
-export function lameTex(plate: number, lace: number, w = 24, h = 12, row = 4, rim = false): THREE.DataTexture {
-  return paint(w, h, (x, y) => {
-    if (rim && y === h - 1) return lace;
-    const r = y % row;
-    if (r === row - 1) return shade(plate, 0.45);
-    if (r === row - 2) return x % 2 ? shade(lace, 0.8) : plate;
-    return r === 0 ? shade(plate, 1.35) : plate;
+    return f === 0 ? shade(c, pale ? 0.88 : 0.76) : f === 1 ? shade(c, pale ? 1.04 : 1.1) : c;
   });
 }
 

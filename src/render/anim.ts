@@ -1808,10 +1808,10 @@ function reachShift(p: Pose, hand: THREE.Vector3): number {
   const cy = Math.cos(yaw);
   const sy = Math.sin(yaw);
   const shx = -0.19;
-  const shz = 0.45 * Math.sin(p.lean);
+  const shz = 0.435 * Math.sin(p.lean);
   const sx = p.pelvis.x + shx * cy + shz * sy;
   const sz = p.pelvis.z - shx * sy + shz * cy;
-  const syy = p.pelvis.y + 0.45 * Math.cos(p.lean);
+  const syy = p.pelvis.y + 0.435 * Math.cos(p.lean);
   const max = 0.56;
   const dy = hand.y - syy;
   if (Math.abs(dy) >= max) return 0;
