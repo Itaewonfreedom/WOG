@@ -17,6 +17,7 @@ export type StandoffPhase = 'approach' | 'tension' | 'strike' | 'between' | 'pun
 const STRIKE_TRAVEL = 18;
 
 export class Standoff {
+  private failed = false;
   phase: StandoffPhase = 'done';
   leaderId = -1;
   t = 0;
@@ -119,7 +120,9 @@ export class Standoff {
       case 'punish': {
         if (this.t >= this.impact && L) {
           this.end(w);
-          damagePlayer(w, L, p, T.standoffFailDamage, true);
+          // The first failed face-off is a lesson, not a punishment.
+          damagePlayer(w, L, p, T.standoffFailDamage * (w.settings.forgiving && !w.stats.standoffKills && !this.failed ? 0.3 : 1), true);
+          this.failed = true;
         }
         return;
       }

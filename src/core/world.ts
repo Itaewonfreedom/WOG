@@ -55,6 +55,8 @@ export interface PlayerState {
   guardHeat: number;
   guardHeatTick: number;
   guardMashed: boolean;
+  /** A tapped buckler stays raised until this tick (the blow it was raised for). */
+  guardKeep: number;
   /** Tick a blow got past an unraised buckler (for the "늦었다" timing feedback; -9999 = none). */
   struckTick: number;
   /** No blow hurts the player before this tick (숨 돌릴 틈 after a hit). */
@@ -108,6 +110,8 @@ export class World {
   /** The last enemy melee blow that reached its contact tick (박자 규칙: spacing also holds after
    *  that attacker was deflected or interrupted and its action is gone). */
   lastEnemyContact = { tick: -9999, id: -1 };
+  /** What last hurt the player (shown on the defeat screen). */
+  lastBlow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean } | null = null;
   readonly stats: Stats = { deflects: 0, flows: 0, issens: 0, maxIssenChain: 0, finishers: 0, headshots: 0, kills: 0, perfectDodges: 0, effectiveHits: 0, badHits: 0, standoffKills: 0, damageTaken: 0, time: 0 };
   mode: WorldMode = 'combat';
   waves: WaveDirector | null = null;
@@ -173,6 +177,7 @@ export class World {
       guardHeat: 0,
       guardHeatTick: 0,
       guardMashed: false,
+      guardKeep: -1,
     };
     this.standoff = new Standoff();
   }

@@ -41,12 +41,12 @@ const CONTROLS = `
 <tr><td>방패 막기 · 튕기기</td><td>Shift · L</td><td>L1 / LB</td></tr>
 <tr><td>흘리기</td><td>방패 + Space (타이밍)</td><td>L1 + ○</td></tr>
 <tr><td>방패 치기</td><td>방패 + 베기</td><td>L1 + □</td></tr>
-<tr><td>회피 / 구르기</td><td>Space / 두 번</td><td>○ / B</td></tr>
+<tr><td>회피 / 구르기</td><td>Space / 두 번</td><td>○ · × / B · A</td></tr>
 <tr><td>활 조준 · 당기기</td><td>Q 누른 채 · 좌클릭 누르고 떼기</td><td>L2 · R2</td></tr>
 <tr><td>집중 조준 (슬로우)</td><td>조준 중 Shift</td><td>조준 중 L1</td></tr>
 <tr><td>속사 · 화살 종류</td><td>E · 1/2/3·휠</td><td>R1 · 십자키 →</td></tr>
 <tr><td>질풍참 · 회복</td><td>F (또는 베기+찌르기) · R</td><td>십자키 ↑ · ↓</td></tr>
-<tr><td>대치 · 락온 · 일시정지</td><td>T · Tab · Esc</td><td>× · R3 · Start</td></tr>
+<tr><td>대치 · 락온 · 일시정지</td><td>T · Tab · Esc</td><td>십자키 ← · R3 · Start</td></tr>
 </table>`;
 
 export const SYSTEM_PRIMER = `
@@ -78,6 +78,7 @@ export class Menus {
       <div class="sub">레인저 찬바라 — 숏소드와 버클러, 그리고 활<br><small style="opacity:.7">튕기기 · 흘리기 · 일섬 · 피니쉬</small></div>
       <div class="btns">
         <button class="btn primary" data-a="campaign">전투 시작</button>
+        <div class="diff" role="radiogroup" aria-label="난이도"><button class="btn" data-a="d-easy">쉬움</button><button class="btn" data-a="d-normal">보통</button><button class="btn" data-a="d-hard">어려움</button></div>
         <button class="btn" data-a="practice">수련장</button>
         <button class="btn" data-a="controls">조작법 · 시스템</button>
         <button class="btn" data-a="settings">설정</button>
@@ -93,14 +94,14 @@ export class Menus {
         <label>난이도</label><select data-s="difficulty"><option value="easy">쉬움 — 아주 넓은 판정, 약한 적</option><option value="normal">보통 — 넉넉한 판정</option><option value="hard">어려움 — 칼날 위의 판정, 허초와 많은 적</option></select>
         <label>흑백 영화 모드</label><input type="checkbox" data-s="kurosawa">
         <label>피 효과</label><input type="checkbox" data-s="blood">
-        <label>도트 크기</label><select data-s="quality"><option value="high">고운 도트 (세로 약 270줄)</option><option value="low">굵은 도트 (세로 약 216줄 · 가벼움)</option></select>
+        <label>도트 크기</label><select data-s="quality"><option value="high">고운 도트 (세로 약 360줄)</option><option value="low">굵은 도트 (세로 약 240줄 · 가벼움)</option></select>
         <label>카메라 감도</label><input type="range" min="0.3" max="2.5" step="0.1" data-s="sensitivity">
         <label>음량</label><input type="range" min="0" max="1" step="0.05" data-s="volume">
       </div>
       <div class="btns"><button class="btn primary" data-a="back">확인</button></div></div></div>`);
     this.controls = el(`<div class="menu"><div class="box"><h2>조작법 · 시스템</h2>${CONTROLS}${SYSTEM_PRIMER}<div class="btns"><button class="btn primary" data-a="back">확인</button></div></div></div>`);
-    this.over = el(`<div class="menu"><div class="box"><h2 style="color:var(--red)">패배</h2><div class="sub">칼끝은 한 치 차이로 갈린다.</div><div class="stats"></div><div class="btns">
-      <button class="btn primary" data-a="retry">이 막부터 다시</button><button class="btn" data-a="restart">처음부터</button><button class="btn" data-a="title">타이틀로</button></div></div></div>`);
+    this.over = el(`<div class="menu"><div class="box"><h2 style="color:var(--red)">패배</h2><div class="sub cause"></div><div class="stats"></div><div class="btns">
+      <button class="btn primary" data-a="retry">이 막부터 다시</button><button class="btn easier" data-a="easier">쉬움으로 낮추고 다시</button><button class="btn" data-a="restart">처음부터</button><button class="btn" data-a="title">타이틀로</button></div></div></div>`);
     this.victory = el(`<div class="menu"><div class="box"><h2 style="color:var(--gold)">승리</h2><div class="sub">철갑 대장 카게토라가 쓰러졌다.</div><div class="stats"></div><div class="btns">
       <button class="btn primary" data-a="restart">다시 싸우기</button><button class="btn" data-a="title">타이틀로</button></div></div></div>`);
     this.practice = el(`<div class="practice">
@@ -126,7 +127,8 @@ export class Menus {
         fn(t.dataset.a ?? t.dataset.p ?? '', t);
       });
     on(this.title, (a) => {
-      if (a === 'campaign' || a === 'practice') this.h.start(a);
+      if (a.startsWith('d-')) this.setDifficulty(a.slice(2) as Settings['difficulty']);
+      else if (a === 'campaign' || a === 'practice') this.h.start(a);
       else if (a === 'settings') this.openSettings(this.title);
       else if (a === 'controls') this.openControls(this.title);
     });
@@ -141,7 +143,10 @@ export class Menus {
     on(this.controls, (a) => a === 'back' && this.settingsBack());
     for (const m of [this.over, this.victory])
       on(m, (a) => {
-        if (a === 'retry') this.h.retry();
+        if (a === 'easier') {
+          this.setDifficulty('easy');
+          this.h.retry();
+        } else if (a === 'retry') this.h.retry();
         else if (a === 'restart') this.h.restart();
         else if (a === 'title') this.h.title();
       });
@@ -154,6 +159,7 @@ export class Menus {
       } else this.h.spawn(a as ArchetypeId);
     });
 
+    this.showDifficulty();
     this.settingsEl.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-s]').forEach((input) => {
       const key = input.dataset.s as keyof Settings;
       const v = this.settings[key];
@@ -164,9 +170,45 @@ export class Menus {
         if (input instanceof HTMLInputElement && input.type === 'checkbox') s[key] = input.checked;
         else if (input instanceof HTMLInputElement && input.type === 'range') s[key] = parseFloat(input.value);
         else s[key] = input.value;
+        this.showDifficulty();
         this.h.settingsChanged(this.settings);
       });
     });
+  }
+
+  /** Change the difficulty from anywhere (title buttons, defeat screen, settings). */
+  private setDifficulty(d: Settings['difficulty']): void {
+    this.settings.difficulty = d;
+    (this.settingsEl.querySelector('[data-s="difficulty"]') as HTMLSelectElement).value = d;
+    this.showDifficulty();
+    this.h.settingsChanged(this.settings);
+  }
+
+  private showDifficulty(): void {
+    this.title.querySelectorAll<HTMLElement>('.diff [data-a]').forEach((b) => b.classList.toggle('on', b.dataset.a === `d-${this.settings.difficulty}`));
+  }
+
+  /** Focus the main button, so Enter (or A on a pad) goes on. */
+  private focusMain(m: HTMLElement): void {
+    (m.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
+  }
+
+  /** Gamepad / arrow-key navigation of whichever menu is open. */
+  nav(cmd: 'up' | 'down' | 'ok' | 'back'): void {
+    const m = [this.title, this.pause, this.settingsEl, this.controls, this.over, this.victory].find((x) => x.classList.contains('on'));
+    if (!m) return;
+    const items = [...m.querySelectorAll<HTMLElement>('button, select, input')].filter((b) => b.offsetParent !== null);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (cmd === 'ok') {
+      const el = at >= 0 ? items[at] : (m.querySelector('.btn.primary') as HTMLElement | null);
+      if (el instanceof HTMLSelectElement) {
+        el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+        el.dispatchEvent(new Event('input'));
+      } else el?.click();
+    } else if (cmd === 'back') {
+      if (m === this.settingsEl || m === this.controls) this.settingsBack();
+      else if (m === this.pause) this.h.resume();
+    } else items[(at + (cmd === 'down' ? 1 : -1) + items.length) % items.length]?.focus();
   }
 
   private hideAll(): void {
@@ -204,6 +246,7 @@ export class Menus {
   showPause(): void {
     this.hideAll();
     this.pause.classList.add('on');
+    this.focusMain(this.pause);
   }
 
   hide(): void {
@@ -214,7 +257,7 @@ export class Menus {
     this.practice.classList.toggle('on', on);
   }
 
-  showResult(win: boolean, s: Stats): void {
+  showResult(win: boolean, s: Stats, blow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean } | null = null, falls = 0): void {
     this.hideAll();
     const box = win ? this.victory : this.over;
     const rows: [string, string | number][] = [
@@ -231,6 +274,12 @@ export class Menus {
       ['받은 피해', Math.round(s.damageTaken)],
     ];
     (box.querySelector('.stats') as HTMLElement).innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+    if (!win) {
+      const how = !blow ? '' : blow.arrow ? '화살 — 링이 닿을 때 방패, 또는 옆으로 회피' : blow.grade === 'red' ? '빨간 링 — 링이 닿을 때 방패 + 회피(흘리기), 또는 회피' : blow.grade === 'blue' ? '파란 링 — 막지 말고 링이 닿는 순간 방패로 튕기기' : '흰 링 — 방패를 들고 있기만 해도 막힌다';
+      (box.querySelector('.cause') as HTMLElement).innerHTML = blow ? `<b>${blow.by}</b>에게 쓰러졌다<br><small>${how}</small>` : '칼끝은 한 치 차이로 갈린다.';
+      (box.querySelector('.easier') as HTMLElement).style.display = falls >= 2 && this.settings.difficulty !== 'easy' ? '' : 'none';
+    }
     box.classList.add('on');
+    this.focusMain(box);
   }
 }

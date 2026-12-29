@@ -339,7 +339,7 @@ function earlyGuard(w: World): { text: string; sub: string } | null {
   const window = w.win(T.deflectWindow);
   if (held <= window) return { text: '방패 연타', sub: '연타한 방패는 막기만 된다' };
   if (held > window + 30) return null; // simply holding the guard up: a deliberate block
-  return { text: '빨랐다', sub: `${held - window}틱 일찍` };
+  return { text: '빨랐다', sub: held - window <= 12 ? '아주 조금 일찍 — 링이 닿을 때' : '너무 일찍 — 링이 닿을 때' };
 }
 
 /**
@@ -366,6 +366,7 @@ export function lateGuardFeedback(w: World, input: InputFrame): void {
 export function damagePlayer(w: World, att: Fighter, p: Fighter, damage: number, heavy: boolean): void {
   if (w.tick < w.ps.mercyUntil) return; // still reeling from the last hit
   w.ps.mercyUntil = w.tick + (w.settings.forgiving ? T.mercyTicks : T.mercyTicksHard);
+  w.lastBlow = { by: att.arch?.name ?? '적', grade: att.act.move?.unblockable ?? 'none', arrow: !!att.act.move?.projectile };
   const dmg = damage * w.settings.enemyDamage;
   if (!w.settings.invincible) p.hp -= dmg;
   w.stats.damageTaken += dmg;

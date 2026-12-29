@@ -36,14 +36,14 @@ export class TouchControls {
         <button class="t-b" data-b="guard">盾<small>방패</small></button>
         <button class="t-b" data-b="dodge">避<small>회피</small></button>
         <button class="t-b" data-b="aim" data-latch="1">弓<small>조준</small></button>
+        <button class="t-b mid" data-b="heal">癒<small>회복</small></button>
+        <button class="t-b mid" data-b="lock">定<small>락온</small></button>
       </div>
       <div class="t-row">
         <button class="t-s" data-pause="1" aria-label="일시정지">Ⅱ</button>
         <button class="t-s" data-b="quickshot">속사</button>
         <button class="t-s" data-b="gale">질풍</button>
-        <button class="t-s" data-b="heal">회복</button>
         <button class="t-s" data-b="standoff">대치</button>
-        <button class="t-s" data-b="lock">락온</button>
         <button class="t-s" data-b="arrowNext">화살</button>
       </div>`;
     parent.appendChild(this.root);

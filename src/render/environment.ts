@@ -273,7 +273,7 @@ const GRASS_VERT_MAIN = /* glsl */ `
   vec2 away = wp - (cam + seg * st); float ad = length(away) + 1e-3;
   float clearK = 1.0 - smoothstep(0.9, 2.6, ad);
   bend += away / ad * clearK * 2.5;
-  heightK = 1.0 - 0.55 * clearK;
+  heightK = (1.0 - 0.55 * clearK) * smoothstep(1.6, 4.2, length(wp - cam));
 #endif
 
   // Bend = rotate each vertex about the root; angle grows toward the tip (stiff base, no stretching).

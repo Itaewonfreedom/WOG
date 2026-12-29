@@ -323,6 +323,8 @@ function pickMove(w: World, e: Fighter, gap: number, noFeint: boolean, anyRange 
     if (m.projectile && c.move === 'ac_shot') return false;
     if ((noFeint || w.settings.forgiving) && m.feint) return false;
     if (m.feint && !w.rng.chance(arch.ai.feintChance * 4)) return false;
+    // The unblockable lunge is not the first thing a newcomer meets.
+    if (c.move === 'ro_lunge' && w.settings.forgiving && w.waves?.index === 0 && w.stats.deflects === 0 && w.stats.time < 25) return false;
     return anyRange ? gap >= c.minRange - 0.5 : gap >= c.minRange - 0.5 && gap <= c.maxRange + 0.5;
   });
   if (opts.length === 0) return null;

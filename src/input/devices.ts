@@ -29,8 +29,8 @@ const MOUSE: Partial<Record<Button, number[]>> = {
 const PAD: Partial<Record<Button, number[]>> = {
   slash: [2], // □ / X
   thrust: [3], // △ / Y
-  dodge: [1], // ○ / B
-  standoff: [0], // × / A
+  dodge: [1, 0], // ○ / B (and × / A)
+  standoff: [14], // d-pad ←
   guard: [4], // L1 / LB
   quickshot: [5], // R1 / RB
   aim: [6], // L2 / LT
@@ -52,6 +52,9 @@ export class InputDevices {
   /** Buttons pressed and released between two samples (fast taps). */
   private tapped = new Set<Button>();
   private prevPad = new Set<number>();
+  private prevStickY = 0;
+  /** Last gamepad menu command (consumed by the game loop while a menu is open). */
+  menu: 'up' | 'down' | 'ok' | 'back' | null = null;
   readonly pausePressed = { v: false };
   locked = false;
   private lockAttempted = false;
@@ -128,6 +131,19 @@ export class InputDevices {
     }
   }
 
+  /** Take the mouse now (called from the start button's own click), so the first click in the
+   *  fight already strikes. */
+  capture(): void {
+    if (this.lastDevice === 'touch' || this.locked) return;
+    try {
+      const r = this.el.requestPointerLock?.() as unknown;
+      if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => undefined);
+      this.lockAttempted = true;
+    } catch {
+      /* pointer lock unavailable */
+    }
+  }
+
   releasePointer(): void {
     if (document.pointerLockElement === this.el) document.exitPointerLock();
   }
@@ -170,9 +186,15 @@ export class InputDevices {
       lookDY += dz(pad.axes[3] ?? 0) * 10 * rate;
       if (padNow.has(9) && !this.prevPad.has(9)) this.pausePressed.v = true;
       if (padNow.size) this.lastDevice = 'pad';
-      // d-pad ← cycles arrows backwards.
-      if (padNow.has(14) && !this.prevPad.has(14)) this.wheelSteps -= 1;
       for (const b of BUTTONS) if (PAD[b]?.some((i) => padNow.has(i) && !this.prevPad.has(i))) this.tapped.add(b);
+      // Menus: d-pad / stick moves, A confirms, B goes back (edges only).
+      const edge = (i: number) => padNow.has(i) && !this.prevPad.has(i);
+      const sy = (pad.axes[1] ?? 0) > 0.6 ? 1 : (pad.axes[1] ?? 0) < -0.6 ? -1 : 0;
+      if (edge(12) || (sy < 0 && this.prevStickY >= 0)) this.menu = 'up';
+      else if (edge(13) || (sy > 0 && this.prevStickY <= 0)) this.menu = 'down';
+      else if (edge(0)) this.menu = 'ok';
+      else if (edge(1)) this.menu = 'back';
+      this.prevStickY = sy;
     }
     this.prevPad = padNow;
 

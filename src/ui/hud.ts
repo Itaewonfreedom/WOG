@@ -10,7 +10,7 @@ type Device = 'kbm' | 'pad' | 'touch';
 
 const KEY_LABEL: Record<Device, Record<string, string>> = {
   kbm: { slash: '좌클릭/J', thrust: '우클릭/K', guard: 'Shift', dodge: 'Space', aim: 'Q', quick: 'E', heal: 'R', gale: 'F', standoff: 'T', lock: 'Tab' },
-  pad: { slash: '□', thrust: '△', guard: 'L1', dodge: '○', aim: 'L2', quick: 'R1', heal: '↓', gale: '↑', standoff: '×', lock: 'R3' },
+  pad: { slash: '□', thrust: '△', guard: 'L1', dodge: '○', aim: 'L2', quick: 'R1', heal: '↓', gale: '↑', standoff: '←', lock: 'R3' },
   touch: { slash: '斬', thrust: '突', guard: '盾', dodge: '避', aim: '弓', quick: '속사', heal: '회복', gale: '질풍', standoff: '대치', lock: '락온' },
 };
 
@@ -67,7 +67,13 @@ export class Hud {
   private readonly fpsEl: HTMLElement;
   private flash = 0;
   private hurt = 0;
+  /** The very first blow: tell the player when to raise the buckler. */
+  coach = false;
   private waveTimer = 0;
+  private tipQueue: [string, string, number][] = [];
+  private tipShown = 0;
+  private bigPopup: HTMLElement | null = null;
+  private readonly small: { el: HTMLElement; x: number; y: number; until: number }[] = [];
   private tipTimer = 0;
   private recent = new Map<string, number>();
   private time = 0;
@@ -140,8 +146,19 @@ export class Hud {
     return `<span class="k">${KEY_LABEL[this.device][name]}</span>`;
   }
 
-  renderHelp(): void {
+  /** The full sheet (H), or just what the first fight needs. */
+  renderHelp(full = this.helpFull): void {
+    this.helpFull = full;
     const k = (n: string) => this.k(n);
+    if (!full) {
+      this.helpEl.innerHTML = `<table>
+      <tr><td>${this.device === 'touch' ? '왼쪽 화면' : this.device === 'pad' ? 'L스틱' : 'WASD'}</td><td>이동</td></tr>
+      <tr><td>${k('slash')} · ${k('thrust')}</td><td>베기 · 찌르기</td></tr>
+      <tr><td>${k('guard')}</td><td><b>링이 닿을 때 — 튕기기</b></td></tr>
+      <tr><td>${k('dodge')}</td><td>회피</td></tr>
+      </table>${this.device === 'kbm' ? '<div style="opacity:.6;text-align:right">H: 모든 조작</div>' : ''}`;
+      return;
+    }
     this.helpEl.innerHTML = `<h4>조작 <small style="font-size:12px;opacity:.6">H: 숨기기</small></h4>
       <table>
       <tr><td>${k('slash')}</td><td>베기 (누르고 있으면 강베기)</td></tr>
@@ -159,8 +176,14 @@ export class Hud {
       </table>`;
   }
 
+  private helpFull = false;
+
   toggleHelp(): void {
-    this.helpEl.classList.toggle('off');
+    // H: the full sheet, then away.
+    if (!this.helpFull || this.helpEl.classList.contains('off')) {
+      this.renderHelp(true);
+      this.helpEl.classList.remove('off');
+    } else this.helpEl.classList.add('off');
   }
 
   setHelpVisible(v: boolean): void {
@@ -180,7 +203,14 @@ export class Hud {
     this.waveTimer = seconds;
   }
 
+  /** Tips wait their turn: each stays readable for at least four seconds before the next. */
   showTip(title: string, body: string, seconds = 7): void {
+    if (this.tipTimer > 0) {
+      if (this.tipQueue.length < 3 && !this.tipQueue.some((t) => t[0] === title)) this.tipQueue.push([title, body, seconds]);
+      this.tipTimer = Math.min(this.tipTimer, Math.max(0.05, 4.5 - this.tipShown));
+      return;
+    }
+    this.tipShown = 0;
     this.tipEl.innerHTML = `<b>${title}</b>${body}`;
     this.tipEl.classList.add('on');
     this.tipTimer = seconds;
@@ -191,6 +221,10 @@ export class Hud {
     this.tags.clear();
     this.waveEl.classList.remove('on');
     this.tipEl.classList.remove('on');
+    this.tipQueue = [];
+    this.tipTimer = 0;
+    this.bigPopup = null;
+    this.small.length = 0;
   }
 
   private project(v: THREE.Vector3, cam: THREE.Camera, w: number, h: number): { x: number; y: number; ok: boolean } {
@@ -225,6 +259,18 @@ export class Hud {
       } else y = h * 0.3;
     } else if (ev.style === 'deflect' || ev.style === 'flow') {
       y = h * 0.3;
+    }
+    if (big) {
+      // One big call-out at a time: the newest replaces the last.
+      this.bigPopup?.remove();
+      this.bigPopup = d;
+    } else {
+      // Small ones step upward past those still on screen, and stay clear of the panels.
+      for (let i = this.small.length - 1; i >= 0; i--) if (this.small[i].until < this.time) this.small.splice(i, 1);
+      x = Math.max(w * 0.14, Math.min(w * 0.86, x));
+      y = Math.max(h * 0.2, Math.min(h * 0.72, y));
+      for (let n = 0; n < 5 && this.small.some((s) => Math.abs(s.x - x) < 150 && Math.abs(s.y - y) < 34); n++) y -= 36;
+      this.small.push({ el: d, x, y, until: this.time + 1.0 });
     }
     d.style.left = `${x}px`;
     d.style.top = `${y}px`;
@@ -316,6 +362,7 @@ export class Hud {
 
     // Context prompt.
     let prompt = '';
+    document.body.classList.toggle('can-standoff', !!world.waves?.standoffAvailable);
     if (world.mode === 'standoff') {
       const so = world.standoff;
       prompt = so.phase === 'tension' || so.phase === 'approach' ? `${this.k('slash')}를 누른 채 — 적이 <b>진짜로</b> 달려드는 순간 떼라` : so.phase === 'between' || (so.phase === 'strike' && so.kills > 0) ? `다음 적이 달려든다 — ${this.k('slash')}` : '';
@@ -328,6 +375,7 @@ export class Hud {
     } else if (p.hp < p.maxHp * 0.35 && ps.resolve >= T.healCost && p.alive) {
       prompt = `${this.k('heal')} 결의로 회복`;
     }
+    if (this.coach) prompt = `<span class="hot">지금!</span> ${this.k('guard')} 방패를 올려라`;
     if (this.promptEl.innerHTML !== prompt) this.promptEl.innerHTML = prompt;
 
     // Combo counter.
@@ -345,7 +393,14 @@ export class Hud {
     const busy = ringOn();
     this.tipEl.classList.toggle('wait', busy);
     this.waveEl.classList.toggle('wait', busy);
-    if (!busy && this.tipTimer > 0 && (this.tipTimer -= dt) <= 0) this.tipEl.classList.remove('on');
+    if (!busy && this.tipTimer > 0) {
+      this.tipShown += dt;
+      if ((this.tipTimer -= dt) <= 0) {
+        this.tipEl.classList.remove('on');
+        const next = this.tipQueue.shift();
+        if (next) this.showTip(...next);
+      }
+    }
   }
 
   private makeTag(f: Fighter): Tag {

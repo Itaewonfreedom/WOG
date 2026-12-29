@@ -6,6 +6,7 @@ import { attackTelegraph } from '../src/core/telegraph';
 import { contactClear, startEnemyAttack } from '../src/core/ai';
 import { getMove, MOVES } from '../src/core/moves';
 import { ARCHETYPES } from '../src/core/archetypes';
+import { DIFFICULTY } from '../src/core/difficulty';
 import { T } from '../src/core/tuning';
 import { duel } from './helpers';
 
@@ -97,7 +98,9 @@ describe('박자 규칙 (attack spacing)', () => {
     expect(contactClear(w, e2, m)).toBe(false);
     expect(contactClear(w, e2, getMove('ro_lunge'))).toBe(true); // 38 − 4 = 34 ≥ spacing
     d.tick(5);
-    // The first blow has landed: free to go.
+    // The first blow has landed: still inside the grace after a hit, then free to go.
+    expect(contactClear(w, e2, m)).toBe(false);
+    d.tick(T.mercyTicksHard - m.startup + 2);
     expect(contactClear(w, e2, m)).toBe(true);
   });
 
@@ -161,7 +164,7 @@ describe('링 띠 = 실제 판정 창', () => {
 });
 
 describe('타이밍 피드백 (빨랐다 / 늦었다)', () => {
-  it('방패를 너무 일찍 눌러 막기가 되면 "빨랐다"와 몇 틱 일렀는지 알려준다', () => {
+  it('방패를 너무 일찍 눌러 막기가 되면 "빨랐다"와 얼마나 일렀는지 알려준다', () => {
     const { w, d, e } = duel('ronin', 2.2);
     const s = enemyStart(w, e, 'ro_cut1');
     d.tick(s - T.deflectWindow - 5);
@@ -171,7 +174,27 @@ describe('타이밍 피드백 (빨랐다 / 늦었다)', () => {
     expect(d.has('block')).toBe(true);
     const t = d.events.find((ev) => ev.type === 'text' && ev.text === '빨랐다');
     expect(t).toBeTruthy();
-    expect((t as { sub?: string }).sub).toMatch(/^\d+틱 일찍/);
+    expect((t as { sub?: string }).sub).toMatch(/조금 일찍/);
+  });
+
+  it('넉넉한 규칙: 링을 보고 조금 일찍 톡 누른 방패는 그 타격까지 들려 있어 막기가 된다 (맨몸으로 맞지 않는다)', () => {
+    for (const early of [20, 26, 34]) {
+      const { w, d, e } = duel('ronin', 2);
+      Object.assign(w.settings, DIFFICULTY.normal);
+      const m = getMove('ro_cut1');
+      startEnemyAttack(w, e, m);
+      e.brain!.cooldown = 1e9;
+      while (m.startup - e.act.t > early) d.step();
+      d.press('guard');
+      for (let i = 0; i < 3; i++) d.step();
+      d.release('guard');
+      for (let i = 0; i < early + 6; i++) d.step();
+      expect(d.has('block') || d.has('deflect'), `${early}틱 일찍`).toBe(true);
+      expect(w.player.maxHp - w.player.hp, `${early}틱 일찍`).toBeLessThan(m.damage * 0.3);
+      // Once the blow has passed, the tapped buckler comes down by itself.
+      for (let i = 0; i < 40; i++) d.step();
+      expect(w.player.is('guard')).toBe(false);
+    }
   });
 
   it('방패를 계속 들고 막은 것은 의도한 막기다 — 피드백 없음', () => {

@@ -128,3 +128,24 @@ describe('타이밍 링 크기', () => {
     }
   });
 });
+
+describe('세로 화면', () => {
+  it('휴대폰을 세워도 맞선 두 사람이 화면 안에 있다 (거리 1.5~5m, 추적 중)', () => {
+    for (const aspect of [390 / 844, 0.6, 16 / 9]) {
+      for (const dist of [1.6, 3, 5]) {
+        const cam = new CameraRig(aspect);
+        const player = new THREE.Vector3(0, 0, 0);
+        const enemy = new THREE.Vector3(0.4, 0, dist);
+        cam.reset(0, player);
+        for (let i = 0; i < 240; i++) cam.update(1 / 60, player, { aiming: false, lockTarget: enemy, crowd: 1, moveDir: null, slowmo: false });
+        cam.camera.updateMatrixWorld();
+        for (const [who, at] of [['레인저', player], ['적', enemy]] as const)
+          for (const y of [0.2, 1.0, 1.7]) {
+            const p = at.clone().setY(y).project(cam.camera);
+            expect(Math.abs(p.x), `${who} ${aspect.toFixed(2)} ${dist}m y${y} x=${p.x.toFixed(2)}`).toBeLessThan(0.92);
+            expect(Math.abs(p.y), `${who} ${aspect.toFixed(2)} ${dist}m y${y} y=${p.y.toFixed(2)}`).toBeLessThan(0.98);
+          }
+      }
+    }
+  });
+});

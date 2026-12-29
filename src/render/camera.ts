@@ -195,6 +195,11 @@ export class CameraRig {
     this.endCinematic();
   }
 
+  /** 0 on wide screens … 1 on a phone held upright. */
+  private tallness(): number {
+    return Math.max(0, Math.min(1, (1.15 - this.camera.aspect) / 0.6));
+  }
+
   /** Hard cut back (new game / title). */
   endCinematic(): void {
     this.cine = null;
@@ -245,7 +250,7 @@ export class CameraRig {
       // little off the ranger→enemy line (duel framing): the enemy stands beside the ranger on
       // screen, yet forward still closes in and left / right still circle evenly.
       // (It heads straight for the target's own bearing, not along the path the heading took.)
-      this.viewYaw += wrap(bearing + DUEL_YAW_OFFSET - this.viewYaw) * approach(opts.lockTarget ? 4 : 1.6, dt);
+      this.viewYaw += wrap(bearing + DUEL_YAW_OFFSET * (1 - 0.74 * this.tallness()) - this.viewYaw) * approach(opts.lockTarget ? 4 : 1.6, dt);
     } else {
       // Free camera (the player took the view, is aiming, or nobody is in front to frame): the
       // picture stays where it is, plus the player's own turn …
@@ -286,16 +291,20 @@ export class CameraRig {
     } else if (!holdView && this.sinceManual > 2) this.pitch += (COMBAT_PITCH - this.pitch) * approach(1.5, dt);
 
     this.aimBlend += ((opts.aiming ? 1 : 0) - this.aimBlend) * approach(12, dt);
-    const wantDist = 4.25 + Math.min(1.1, Math.max(0, opts.crowd - 1) * 0.4) - (opts.slowmo ? 0.4 : 0);
+    const wantDist = 4.25 + Math.min(1.1, Math.max(0, opts.crowd - 1) * 0.4) - (opts.slowmo ? 0.4 : 0) + 1.5 * this.tallness();
     this.dist += (wantDist - this.dist) * approach(2.5, dt);
 
+    // Tall screens see a narrow slice sideways: a longer lens angle, more distance and a flatter
+    // offset keep both fighters inside it.
+    const tall = this.tallness();
     // Follow framing.
     const aimK = this.aimBlend;
     const viewYaw = this.viewYaw;
     const f = fwd3(viewYaw, this.pitch, _f);
     const r = rightOf(viewYaw, _r);
     this.target.lerp(_v.copy(player).setY(player.y + 1.45), approach(14, dt));
-    const shoulder = 0.45 + aimK * (AIM_SHOULDER - 0.45);
+    const rest = 0.45 * (1 - 0.8 * tall);
+    const shoulder = rest + aimK * (AIM_SHOULDER - rest);
     const d = this.dist * (1 - aimK) + AIM_BACK * aimK;
     const eye = _eye.copy(this.target).addScaledVector(r, shoulder).addScaledVector(f, -d);
     eye.y += aimK * 0.1;
@@ -303,7 +312,8 @@ export class CameraRig {
     this.pos.copy(eye);
     // Look a little past the ranger so the fight ahead sits mid-screen.
     this.look.copy(this.target).addScaledVector(r, shoulder).addScaledVector(f, 4);
-    this.look.y -= (1 - aimK) * 0.3;
+    // (the thumbs cover the lower third of a tall screen: the fight sits above them)
+    this.look.y -= (1 - aimK) * (0.3 + 0.55 * tall);
 
     // Cinematic override: the framing axis is fixed when the shot starts, the subjects are
     // followed live, and the view drifts to the contact point around the blow.
@@ -368,7 +378,7 @@ export class CameraRig {
     // Keep the shot's lens while blending back out (the blend weight k takes it to the follow FOV).
     if (this.cine) this.cineFov = this.cine.style === 'standoff' ? 38 : 44;
     const cineFov = this.cineFov;
-    const fov = 50 * (1 - aimK) + 46 * aimK;
+    const fov = (50 * (1 - aimK) + 46 * aimK) + 17 * this.tallness();
     this.fovKick *= Math.pow(0.02, dt);
     this.camera.fov = fov * (1 - k) + cineFov * k - this.fovKick;
     this.camera.updateProjectionMatrix();

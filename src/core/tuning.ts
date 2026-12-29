@@ -49,10 +49,10 @@ export const T = {
   issenChainTime: 110,
   issenChainWindow: 10,
   /** A deliberate press is required: no other attack press within this many ticks before. */
-  issenMashLockout: 18,
+  issenMashLockout: 24,
   issenDur: 34,
   /** Bosses lose this fraction of max HP to an issen instead of dying. */
-  bossIssenFrac: 0.18,
+  bossIssenFrac: 0.16,
 
   // ── Dodge ────────────────────────────────────────────────────────
   dodgeDur: 18,
@@ -78,7 +78,7 @@ export const T = {
   // ── Posture / reactions ──────────────────────────────────────────
   /** 숨 돌릴 틈: after the player is hit, no other blow hurts for this long (ticks). */
   mercyTicks: 70,
-  mercyTicksHard: 40,
+  mercyTicksHard: 54,
   /** Knocked-away blade: from this tick of the recoil the buckler or a dodge is possible. */
   recoilCancel: 4,
   hitstun: 18,
@@ -100,7 +100,7 @@ export const T = {
   /** From this tick of a finisher, another finisher input chains to the next broken enemy. */
   finisherChainFrom: 40,
   finisherChainRange: 7,
-  bossFinisherFrac: 0.22,
+  bossFinisherFrac: 0.2,
   terrifyRadius: 9,
   terrifyChance: 0.35,
   terrifyWeaknessBonus: 0.25,

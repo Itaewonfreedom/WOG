@@ -6,6 +6,7 @@
 //  - Any string can branch between 베기 / 찌르기 at every step.
 //  - Recovery can be cancelled into dodge / guard / bow, and into a finisher whenever one is available.
 
+import { ticksToContact } from './telegraph';
 import type { Fighter } from './fighter';
 import type { InputFrame } from './input';
 import { dist, len, norm, scale, sub, toYaw, turnToward, type Vec2 } from './math';
@@ -87,11 +88,13 @@ export function updatePlayer(w: World, inp: InputFrame): void {
           ps.guardStartTick = g;
           guardPressed(w);
           faceNextBlow(w, p);
+          ps.guardKeep = keepUntil(w, p);
         }
       }
       if (tryFinisherOrCounter(w, p)) return;
       // A tapped guard stays up for the whole deflect window (tap-to-deflect).
-      if (!inp.held.guard && tick - ps.guardStartTick > w.win(T.deflectWindow)) {
+      // Forgiving rules: tapped a little early, it stays up for the blow it was meant for.
+      if (!inp.held.guard && tick - ps.guardStartTick > w.win(T.deflectWindow) && tick > ps.guardKeep) {
         p.set('free', Infinity);
         locomotion(w, p, inp, T.runSpeed);
         return;
@@ -425,6 +428,18 @@ function takeGuardPress(w: World): number | null {
 }
 
 /** Raise the buckler. A fresh press opens the deflect window; merely holding guard does not. */
+/** The tick up to which a tapped buckler stays raised: just past the blow already on its ring. */
+function keepUntil(w: World, p: Fighter): number {
+  if (!w.settings.forgiving) return -1;
+  let soon = Infinity;
+  for (const f of w.fighters) {
+    if (f.team !== 'enemy' || !f.alive) continue;
+    const left = ticksToContact(w, f);
+    if (left !== null && left <= T.telegraphLead && left < soon && f.distTo(p) < 6) soon = left;
+  }
+  return soon === Infinity ? -1 : w.tick + Math.ceil(soon) + 2;
+}
+
 function raiseGuard(w: World, p: Fighter, pressTick: number | null): void {
   const ps = w.ps;
   ps.prevGuardStartTick = ps.guardStartTick;
@@ -432,6 +447,7 @@ function raiseGuard(w: World, p: Fighter, pressTick: number | null): void {
   if (pressTick !== null) {
     guardPressed(w);
     faceNextBlow(w, p);
+    ps.guardKeep = keepUntil(w, p);
   } else ps.guardMashed = false;
   p.set('guard', Infinity);
 }

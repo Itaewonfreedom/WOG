@@ -12,6 +12,7 @@ import { emptyInput } from './core/input';
 import { startEnemyAttack } from './core/ai';
 import { createEnvironment, type Environment } from './render/environment';
 import { CharacterView, type CharKind } from './render/character';
+import { ticksToContact } from './core/telegraph';
 import { paint } from './render/sculpt';
 import { box, toonMat } from './render/voxel';
 import { Animator, actionTime } from './render/anim';
@@ -97,6 +98,10 @@ export class Game {
   private time = 0;
   private resultTimer = -1;
   private resultWin = false;
+  /** Defeats in a row in this run (offers an easier try). */
+  private falls = 0;
+  /** The first blow of the first act is shown in slow motion until the player answers it. */
+  private coached = false;
   private helpTimer = 30;
   /** Effects scheduled on simulation timelines (pause / slow-mo / restart safe). */
   private readonly cues: ActionCue[] = [];
@@ -235,10 +240,13 @@ export class Game {
     this.resultTimer = -1;
     this.menus.hide();
     this.menus.showPractice(mode === 'practice');
+    if (mode === 'practice' || fromAct === 0) this.falls = 0;
+    this.devices.capture();
+    this.hud.renderHelp(false);
     this.hud.setHelpVisible(true);
     this.helpTimer = mode === 'practice' ? 30 : 9;
     this.sfx.startAmbience();
-    this.hud.showTip('타이밍 링', '적이 공격하면 링이 조여든다. 링이 안쪽 원에 닿을 때 방패를 올리면 튕기기. 파란 링은 튕기기로만, 빨간 링은 흘리기(방패+회피)나 회피로 받아낸다.', 10);
+    this.hud.showTip('타이밍 링', '적이 공격하면 링이 조여든다. <b>안쪽 원에 닿는 순간</b> 방패를 올리면 튕겨낸다. 계속 들고 있어도 막는다.', 8);
   }
 
   private resume(): void {
@@ -333,6 +341,10 @@ export class Game {
       else if (this.state === 'pause') this.resume();
     }
     const { frame, lookDX, lookDY } = this.devices.sample(this.cam.yaw, dt);
+    if (this.devices.menu) {
+      if (this.menus.anyOpen) this.menus.nav(this.devices.menu);
+      this.devices.menu = null;
+    }
     if (this.hud.device !== this.devices.lastDevice) {
       this.hud.device = this.devices.lastDevice;
       this.hud.renderHelp();
@@ -345,6 +357,7 @@ export class Game {
 
     if (this.state === 'play' && !this.debugHold) {
       this.cam.look2(lookDX, lookDY);
+      this.coachFirstBlow(w, frame.pressed.guard === true || frame.held.guard === true);
       w.update(dt, frame);
       if (this.helpTimer > 0) {
         // The control sheet leaves as soon as the fight begins (H brings it back).
@@ -367,7 +380,8 @@ export class Game {
 
     if (this.resultTimer > 0 && (this.resultTimer -= dt) <= 0) {
       this.state = 'result';
-      this.menus.showResult(this.resultWin, w.stats);
+      if (!this.resultWin) this.falls++;
+      this.menus.showResult(this.resultWin, w.stats, w.lastBlow, this.falls);
       this.devices.releasePointer();
     }
 
@@ -775,6 +789,26 @@ export class Game {
     if (this.lessons.has(key) || this.state !== 'play') return;
     this.lessons.add(key);
     this.hud.showTip(title, body, 8);
+  }
+
+  /** The first blow anyone ever sees slows down as its ring closes, and says what to press. */
+  private coachFirstBlow(w: World, guard: boolean): void {
+    this.hud.coach = false;
+    if (this.coached || !w.waves || !w.settings.forgiving || w.waves.index > 0) return;
+    if (w.stats.deflects > 0 || w.lastBlow) {
+      this.coached = true;
+      return;
+    }
+    for (const f of w.enemies()) {
+      const left = ticksToContact(w, f);
+      if (left === null || left > 15 || f.distTo(w.player) > 4) continue;
+      if (guard) this.coached = true;
+      else {
+        w.slowmo(0.22, 0.04);
+        this.hud.coach = true;
+      }
+      return;
+    }
   }
 
   private teach(ev: CombatEvent): void {

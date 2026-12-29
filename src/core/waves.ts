@@ -64,7 +64,7 @@ export class WaveDirector {
           a.standard = Math.min(T.maxArrows.standard, a.standard + 8);
           a.heavy = Math.min(T.maxArrows.heavy, a.heavy + 2);
           a.fire = Math.min(T.maxArrows.fire, a.fire + 1);
-          w.player.hp = Math.min(w.player.maxHp, w.player.hp + w.player.maxHp * (w.settings.forgiving ? 0.6 : 0.25));
+          w.player.hp = Math.min(w.player.maxHp, w.player.hp + w.player.maxHp * (w.settings.forgiving ? 0.5 : 0.25));
           w.emit({ type: 'waveClear', index: this.index });
         }
         break;
