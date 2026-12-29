@@ -38,6 +38,12 @@ export const COMBAT_PITCH = 0.38;
 /** … whose view sits off the ranger→enemy line, so both fighters (and the enemy's whole
  *  wind-up) are seen side by side instead of the enemy hiding behind the ranger. */
 const DUEL_YAW_OFFSET = 0.55;
+/** Over-the-shoulder aim: the eye's offset to the side / back from the look-at point above the
+ *  ranger, that point's height, and the height the reticle is laid on. */
+const AIM_SHOULDER = 0.8;
+const AIM_BACK = 2.2;
+const TARGET_Y = 1.45;
+const CHEST_Y = 1.15;
 /** Frame-rate independent exponential approach factor. */
 const approach = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
@@ -57,7 +63,9 @@ export class CameraRig {
   /** `yaw` at the end of the last update (to tell the player's own turns apart). */
   private lastYaw = 0;
   private following = false;
-  private aimSwing = 0;
+  /** After lowering the bow: the view is left alone this long, so dodging out of an aim and back
+   *  in (or a stagger) does not lose what the player was aiming at. */
+  private aimGrace = 0;
   private readonly target = new THREE.Vector3(0, 1.4, 0);
   private readonly pos = new THREE.Vector3(0, 3, -5);
   private readonly look = new THREE.Vector3();
@@ -170,11 +178,18 @@ export class CameraRig {
   }
 
   /** New game: face `yaw` from the raised combat view, nothing carried over. */
-  reset(yaw: number): void {
+  reset(yaw: number, player?: THREE.Vector3): void {
     this.yaw = this.viewYaw = this.lastYaw = yaw;
+    // Start on the ranger instead of flying in from where the last game ended.
+    if (player) this.target.copy(player).setY(player.y + 1.45);
+    this.dist = 5.9;
+    this.aimBlend = 0;
+    this.aimGrace = 0;
+    this.trauma = 0;
+    this.fovKick = 0;
+    this.sinceManual = 99;
     this.pitch = COMBAT_PITCH;
     this.following = false;
-    this.aimSwing = 0;
     this.aimLevel = 0;
     this.wasAiming = false;
     this.endCinematic();
@@ -194,19 +209,23 @@ export class CameraRig {
     // it. `viewYaw` is where the camera looks from. Normally they are the same (free camera).
     // Whatever the player turned by hand since the last frame (look2):
     const manualTurn = wrap(this.yaw - this.lastYaw);
-    const aimStart = opts.aiming && !this.wasAiming;
+    // (Raising the bow again within the grace continues the same aim.)
+    const aimStart = opts.aiming && !this.wasAiming && this.aimGrace <= 0;
+    this.aimGrace = opts.aiming ? 0.7 : Math.max(0, this.aimGrace - dt);
+    const holdView = opts.aiming || this.aimGrace > 0;
     // Following a target: locked on — or, unlocked, an enemy the ranger is already facing (the
     // heading is only ever nudged toward what is in front; it is never yanked around to an enemy
     // behind, and a focus that jumps elsewhere simply ends the follow).
     let follow: THREE.Vector3 | null = null;
     if (!opts.aiming) {
       if (opts.lockTarget) follow = opts.lockTarget;
-      else if (opts.threat && this.sinceManual > 1.2) {
+      else if (opts.threat && this.sinceManual > 1.2 && !holdView) {
         const d = _v.subVectors(opts.threat, player);
         if (Math.abs(wrap(Math.atan2(d.x, d.z) - this.yaw)) < (this.following ? 1.4 : 1.0)) follow = opts.threat;
       }
     }
     let framed = false;
+    let levelled = false;
     let bearing = 0;
     if (follow) {
       const d = _v.subVectors(follow, player);
@@ -227,27 +246,31 @@ export class CameraRig {
       // screen, yet forward still closes in and left / right still circle evenly.
       // (It heads straight for the target's own bearing, not along the path the heading took.)
       this.viewYaw += wrap(bearing + DUEL_YAW_OFFSET - this.viewYaw) * approach(opts.lockTarget ? 4 : 1.6, dt);
-      this.aimSwing = 0;
     } else {
-      // Drawing the bow while locked on: the view swings onto the heading (the reticle opens on
-      // the locked enemy). Otherwise aiming keeps what is on screen.
-      if (aimStart && opts.lockTarget) this.aimSwing = 0.3;
-      if (this.aimSwing > 0 && opts.aiming) {
-        this.aimSwing -= dt;
-        this.viewYaw += wrap(this.yaw - this.viewYaw) * approach(18, dt);
-        if (this.aimSwing <= 0) this.viewYaw = this.yaw;
-      } else {
-        // Free camera (the player took the view, is aiming, or nobody is in front to frame):
-        // the heading becomes what is on screen — the picture does not move — plus the
-        // player's own turn.
-        this.aimSwing = 0;
-        this.yaw = this.viewYaw + manualTurn;
-        if (opts.moveDir && this.sinceManual > 1.5 && !opts.aiming) {
-          const diff = wrap(Math.atan2(opts.moveDir.x, opts.moveDir.z) - this.yaw);
-          if (Math.abs(diff) < 1.1) this.yaw += diff * approach(0.8, dt);
-        }
-        this.viewYaw = this.yaw;
+      // Free camera (the player took the view, is aiming, or nobody is in front to frame): the
+      // picture stays where it is, plus the player's own turn …
+      this.viewYaw += manualTurn;
+      if (opts.aiming && opts.lockTarget && this.sinceManual > 0.25) {
+        // … or, bow drawn while locked on, it keeps the reticle on the target's chest (the eye
+        // sits beside the ranger, so that is not simply the target's bearing). Any look input
+        // hands the reticle to the player.
+        const d = _v.subVectors(opts.lockTarget, player);
+        const dist = Math.max(1.2, Math.hypot(d.x, d.z));
+        const side = Math.asin(Math.min(0.9, AIM_SHOULDER / dist));
+        const k = approach(16, dt);
+        this.viewYaw += wrap(Math.atan2(d.x, d.z) + side - this.viewYaw) * k;
+        const h = dist * Math.cos(side) + AIM_BACK;
+        let p = this.pitch;
+        for (let n = 0; n < 3; n++) p = Math.atan((TARGET_Y + 0.1 + AIM_BACK * Math.sin(p) - CHEST_Y) / h) - 0.016;
+        this.pitch += (p - this.pitch) * k;
+        levelled = true;
       }
+      if (opts.moveDir && this.sinceManual > 1.5 && !holdView) {
+        const diff = wrap(Math.atan2(opts.moveDir.x, opts.moveDir.z) - this.viewYaw);
+        if (Math.abs(diff) < 1.1) this.viewYaw += diff * approach(0.8, dt);
+      }
+      // … and the heading eases onto what is on screen (a held stick does not jump sideways).
+      this.yaw += wrap(this.viewYaw - this.yaw) * approach(opts.aiming ? 24 : 8, dt);
     }
     this.yaw = wrap(this.yaw);
     this.viewYaw = wrap(this.viewYaw);
@@ -256,11 +279,11 @@ export class CameraRig {
     // raised combat view. Only the player's own vertical look input cancels the levelling.
     if (aimStart) this.aimLevel = 0.35;
     this.wasAiming = opts.aiming;
-    if (!opts.aiming) this.aimLevel = 0;
+    if (!opts.aiming || levelled) this.aimLevel = 0;
     if (this.aimLevel > 0) {
       this.aimLevel -= dt;
       this.pitch += (0.1 - this.pitch) * approach(14, dt);
-    } else if (!opts.aiming && this.sinceManual > 2) this.pitch += (COMBAT_PITCH - this.pitch) * approach(1.5, dt);
+    } else if (!holdView && this.sinceManual > 2) this.pitch += (COMBAT_PITCH - this.pitch) * approach(1.5, dt);
 
     this.aimBlend += ((opts.aiming ? 1 : 0) - this.aimBlend) * approach(12, dt);
     const wantDist = 5.7 + Math.min(2.4, opts.crowd * 0.5) - (opts.slowmo ? 0.6 : 0);
@@ -272,8 +295,8 @@ export class CameraRig {
     const f = fwd3(viewYaw, this.pitch, _f);
     const r = rightOf(viewYaw, _r);
     this.target.lerp(_v.copy(player).setY(player.y + 1.45), approach(14, dt));
-    const shoulder = 0.45 + aimK * 0.35;
-    const d = this.dist * (1 - aimK) + 2.2 * aimK;
+    const shoulder = 0.45 + aimK * (AIM_SHOULDER - 0.45);
+    const d = this.dist * (1 - aimK) + AIM_BACK * aimK;
     const eye = _eye.copy(this.target).addScaledVector(r, shoulder).addScaledVector(f, -d);
     eye.y += aimK * 0.1;
     eye.y = Math.max(0.35, eye.y);

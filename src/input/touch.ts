@@ -21,6 +21,8 @@ export class TouchControls {
   private lookDX = 0;
   private lookDY = 0;
   active = false;
+  /** The on-screen pause button was touched. */
+  onPause: (() => void) | null = null;
 
   constructor(parent: HTMLElement, private readonly onActivate: () => void) {
     this.root = document.createElement('div');
@@ -36,6 +38,7 @@ export class TouchControls {
         <button class="t-b" data-b="aim" data-latch="1">弓<small>조준</small></button>
       </div>
       <div class="t-row">
+        <button class="t-s" data-pause="1" aria-label="일시정지">Ⅱ</button>
         <button class="t-s" data-b="quickshot">속사</button>
         <button class="t-s" data-b="gale">질풍</button>
         <button class="t-s" data-b="heal">회복</button>
@@ -113,6 +116,11 @@ export class TouchControls {
       btn.addEventListener('touchcancel', up);
     });
 
+    this.root.querySelector('[data-pause]')!.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.onPause?.();
+    }, { passive: false });
+
     window.addEventListener('touchstart', () => this.activate(), { passive: true, capture: true });
   }
 
@@ -124,6 +132,12 @@ export class TouchControls {
   }
 
   setVisible(v: boolean): void {
+    if (!v && this.aimLatched) {
+      // A new game never starts with the bow already up.
+      this.aimLatched = false;
+      this.held.aim = false;
+      this.root.querySelector('[data-latch]')?.classList.remove('on');
+    }
     this.root.style.display = v && this.active ? '' : 'none';
   }
 

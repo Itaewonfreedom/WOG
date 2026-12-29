@@ -123,6 +123,11 @@ export class Game {
       this.hud.setHelpVisible(false);
     });
     this.devices.touch = this.touch;
+    this.touch.onPause = () => (this.devices.pausePressed.v = true);
+    // Leaving the tab / app mid-fight pauses it.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
+    });
     this.hud = new Hud(document.body);
     this.clickHint = document.createElement('div');
     this.clickHint.className = 'click-hint';
@@ -210,7 +215,7 @@ export class Game {
       d.brain!.aware = false;
       this.hud.showWave('수련장', '왼쪽 버튼으로 적을 불러내 연습하라', 3);
     }
-    this.cam.reset(0);
+    this.cam.reset(0, V3(w.player.pos.x, 0, w.player.pos.z));
     this.state = 'play';
     this.resultTimer = -1;
     this.menus.hide();
@@ -310,7 +315,7 @@ export class Game {
       if (this.state === 'play') this.pause();
       else if (this.state === 'pause') this.resume();
     }
-    const { frame, lookDX, lookDY } = this.devices.sample(this.cam.yaw);
+    const { frame, lookDX, lookDY } = this.devices.sample(this.cam.yaw, dt);
     if (this.hud.device !== this.devices.lastDevice) {
       this.hud.device = this.devices.lastDevice;
       this.hud.renderHelp();

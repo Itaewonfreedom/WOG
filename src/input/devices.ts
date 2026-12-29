@@ -133,17 +133,19 @@ export class InputDevices {
   }
 
   /** Build this frame's input. `camYaw` converts WASD/stick into world space. */
-  sample(camYaw: number): { frame: InputFrame; lookDX: number; lookDY: number } {
+  sample(camYaw: number, dt = 1 / 60): { frame: InputFrame; lookDX: number; lookDY: number } {
     const f = emptyInput();
     f.camYaw = camYaw;
+    // Keys and sticks are rates (per 1/60 s); mouse and touch are distances.
+    const rate = dt * 60;
     const held: Partial<Record<Button, boolean>> = {};
     for (const b of BUTTONS) {
       held[b] = !!(KEYS[b]?.some((k) => this.keys.has(k)) || MOUSE[b]?.some((m) => this.mouse.has(m)));
     }
     let mx = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
     let mz = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    let lookDX = this.lookDX + ((this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0)) * 14;
-    let lookDY = this.lookDY + ((this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0)) * 8;
+    let lookDX = this.lookDX + ((this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0)) * 14 * rate;
+    let lookDY = this.lookDY + ((this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0)) * 8 * rate;
     this.lookDX = 0;
     this.lookDY = 0;
 
@@ -164,11 +166,11 @@ export class InputDevices {
         mz = az;
         this.lastDevice = 'pad';
       }
-      lookDX += dz(pad.axes[2] ?? 0) * 18;
-      lookDY += dz(pad.axes[3] ?? 0) * 10;
+      lookDX += dz(pad.axes[2] ?? 0) * 18 * rate;
+      lookDY += dz(pad.axes[3] ?? 0) * 10 * rate;
       if (padNow.has(9) && !this.prevPad.has(9)) this.pausePressed.v = true;
       if (padNow.size) this.lastDevice = 'pad';
-      // d-pad ← cycles arrows backwards (as two "next" presses).
+      // d-pad ← cycles arrows backwards.
       if (padNow.has(14) && !this.prevPad.has(14)) this.wheelSteps -= 1;
       for (const b of BUTTONS) if (PAD[b]?.some((i) => padNow.has(i) && !this.prevPad.has(i))) this.tapped.add(b);
     }
@@ -201,7 +203,7 @@ export class InputDevices {
     f.move = { x: fx * mz + rx * mx, z: fz * mz + rz * mx };
 
     if (this.wheelSteps !== 0) {
-      this.tapped.add('arrowNext');
+      this.tapped.add(this.wheelSteps > 0 ? 'arrowNext' : 'arrowPrev');
       this.wheelSteps = 0;
     }
 

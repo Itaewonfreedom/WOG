@@ -14,11 +14,12 @@ export type Button =
   | 'standoff' // 대치
   | 'lock' // 락온
   | 'arrowNext'
+  | 'arrowPrev'
   | 'arrow1'
   | 'arrow2'
   | 'arrow3';
 
-export const BUTTONS: Button[] = ['slash', 'thrust', 'guard', 'dodge', 'aim', 'fire', 'quickshot', 'focus', 'heal', 'gale', 'standoff', 'lock', 'arrowNext', 'arrow1', 'arrow2', 'arrow3'];
+export const BUTTONS: Button[] = ['slash', 'thrust', 'guard', 'dodge', 'aim', 'fire', 'quickshot', 'focus', 'heal', 'gale', 'standoff', 'lock', 'arrowNext', 'arrowPrev', 'arrow1', 'arrow2', 'arrow3'];
 
 export interface Vec3 {
   x: number;

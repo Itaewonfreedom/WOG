@@ -1919,7 +1919,13 @@ describe('리뷰 회귀 6', () => {
     cam.camera.getWorldDirection(dir);
     const after = Math.atan2(dir.x, dir.z);
     expect(Math.abs(after - before)).toBeLessThan(0.03); // no jump
-    expect(Math.abs(after - cam.yaw)).toBeLessThan(0.03); // forward = into the screen again
+    // Forward eases back to "into the screen" (no sideways jump under a held stick).
+    for (let k = 0; k < 40; k++) {
+      cam.look2(0.05, 0);
+      cam.update(1 / 60, player, camOpts({ threat: enemy }));
+    }
+    cam.camera.getWorldDirection(dir);
+    expect(Math.abs(Math.atan2(dir.x, dir.z) - cam.yaw)).toBeLessThan(0.03);
   });
 
   it('머리 옆면: 왼쪽·오른쪽 면이 거울상 텍스처를 쓴다 (머리카락은 양쪽 모두 뒤통수 쪽)', () => {

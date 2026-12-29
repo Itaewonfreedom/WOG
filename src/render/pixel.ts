@@ -7,7 +7,7 @@ import { inkUniform } from './voxel';
  * block is one clean "dot". The HUD stays at native resolution on top.
  */
 export class PixelPipeline {
-  /** Screen pixels per dot. */
+  /** CSS pixels per dot (whole device pixels). */
   scale = 3;
   width = 320;
   height = 180;
@@ -57,11 +57,13 @@ export class PixelPipeline {
     c.style.imageRendering = 'pixelated';
   }
 
-  /** Fit the window: whole-number scale so the frame has about `targetHeight` rows. */
-  resize(winW: number, winH: number, targetHeight: number): void {
-    this.scale = Math.max(2, Math.round(winH / targetHeight));
-    this.width = Math.ceil(winW / this.scale);
-    this.height = Math.ceil(winH / this.scale);
+  /** Fit the window: every dot is a whole number of DEVICE pixels (even at 125% / 150% display
+   *  scaling), about `targetHeight` rows. */
+  resize(winW: number, winH: number, targetHeight: number, dpr = window.devicePixelRatio || 1): void {
+    const n = Math.max(2, Math.round((winH * dpr) / targetHeight));
+    this.scale = n / dpr;
+    this.width = Math.ceil(winW / this.scale - 1e-6);
+    this.height = Math.ceil(winH / this.scale - 1e-6);
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.width, this.height, false);
     this.rt.setSize(this.width, this.height);

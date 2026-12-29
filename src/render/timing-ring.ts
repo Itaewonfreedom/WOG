@@ -108,7 +108,14 @@ export class TimingRings {
       const tanX = tanY * camera.aspect;
       const nx = v.z < -0.05 ? v.x / (-v.z * tanX) : NaN;
       const ny = v.z < -0.05 ? v.y / (-v.z * tanY) : NaN;
-      if (!(Math.abs(nx) < EDGE_X && Math.abs(ny) < EDGE_Y)) {
+      // Close to the camera the ring would outgrow the screen: at most 40% of its half-size.
+      const depth = Math.max(0.05, -v.z);
+      const cap = 0.4 * depth * Math.min(tanX, tanY);
+      size = Math.min(size, cap);
+      // In view = the whole target circle is on screen, not just its centre.
+      const tx = (size * R_TARGET) / (depth * tanX);
+      const ty = (size * R_TARGET) / (depth * tanY);
+      if (!(Math.abs(nx) + tx < EDGE_X && Math.abs(ny) + ty < EDGE_Y)) {
         // Direction on screen (for a point behind the camera: the side it is on, pushed outward).
         let dx = v.x;
         let dy = v.z < -0.05 ? v.y : Math.min(v.y, -0.2 * Math.abs(v.x) - 0.01);
@@ -117,7 +124,7 @@ export class TimingRings {
         dy /= tanY * l;
         const k = Math.min(EDGE_X / Math.max(1e-6, Math.abs(dx)), EDGE_Y / Math.max(1e-6, Math.abs(dy)));
         it.mesh.position.set(dx * k * tanX * EDGE_DEPTH, dy * k * tanY * EDGE_DEPTH, -EDGE_DEPTH).applyMatrix4(camera.matrixWorld);
-        size = 0.42;
+        size = Math.min(0.42, 0.2 * EDGE_DEPTH * Math.min(tanX, tanY) * 1.2);
       }
       // Far attackers (archers): never smaller than a tenth of the frame height.
       else size = Math.max(size, 0.1 * -v.z * tanY);

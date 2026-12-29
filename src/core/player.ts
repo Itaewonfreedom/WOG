@@ -35,9 +35,9 @@ export function updatePlayer(w: World, inp: InputFrame): void {
   if (inp.pressed.arrow1) ps.arrowType = 'standard';
   if (inp.pressed.arrow2) ps.arrowType = 'heavy';
   if (inp.pressed.arrow3) ps.arrowType = 'fire';
-  if (inp.pressed.arrowNext) {
+  if (inp.pressed.arrowNext || inp.pressed.arrowPrev) {
     const order: ArrowType[] = ['standard', 'heavy', 'fire'];
-    ps.arrowType = order[(order.indexOf(ps.arrowType) + 1) % order.length];
+    ps.arrowType = order[(order.indexOf(ps.arrowType) + (inp.pressed.arrowPrev ? 2 : 1)) % order.length];
   }
   if (inp.pressed.lock) {
     const cur = w.get(ps.lockTarget);
