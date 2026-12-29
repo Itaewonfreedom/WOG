@@ -585,18 +585,23 @@ export class Game {
   private seeThrough(f: Fighter, v: View, dt: number): number {
     let goal = 1;
     const pv = this.views.get(this.world.player.id);
-    if (!f.isPlayer && pv && this.state === 'play' && !this.cam.inCinematic) {
+    const pact = this.world.player.act;
+    const shot = this.cam.inCinematic;
+    // In a staged shot only the two people it is about stay solid.
+    if (!f.isPlayer && pv && this.state === 'play' && !(shot && f.id === pact.targetId)) {
       const cam = this.cam.camera.position;
-      const p = pv.char.root.position;
+      const p = _focus.copy(pv.char.root.position);
+      const other = shot && pact.targetId !== undefined ? this.views.get(pact.targetId) : undefined;
+      if (other) p.lerp(other.char.root.position, 0.5);
       const e = v.char.root.position;
       const ax = p.x - cam.x;
       const az = p.z - cam.z;
       const L = Math.hypot(ax, az) || 1;
       const along = ((e.x - cam.x) * ax + (e.z - cam.z) * az) / L;
       const side = Math.abs((e.x - cam.x) * az - (e.z - cam.z) * ax) / L;
-      if (along > -0.3 && along < L - 0.55 && side < 0.75 + 0.5 * (1 - along / L)) goal = 0.3;
+      if (along > -0.3 && along < L - 0.55 && side < (shot ? 1.3 : 0.75) + 0.5 * (1 - along / L)) goal = shot ? 0.15 : f.is('attack') ? 0.6 : 0.3;
     }
-    v.fade += Math.max(-dt * 6, Math.min(dt * 6, goal - v.fade));
+    v.fade += Math.max(-dt * (shot ? 14 : 6), Math.min(dt * 6, goal - v.fade));
     return v.fade;
   }
 
@@ -745,7 +750,7 @@ export class Game {
   }
 
   /** Directional hit reaction: push direction and the blade's sweep, in the target's frame. */
-  private reactHit(attackerId: number, targetId: number, type: 'slash' | 'thrust' | 'blunt', heavy: boolean): void {
+  private reactHit(attackerId: number, targetId: number, type: 'slash' | 'thrust' | 'blunt', heavy: boolean, graze = false): void {
     const w = this.world;
     const tgt = w.get(targetId);
     const att = w.get(attackerId);
@@ -767,7 +772,7 @@ export class Game {
       const wz = -Math.sin(att.yaw) * sg;
       lat = wx * c - wz * s;
     }
-    if (this.settings.blood) tv.char.bloody(Math.sign(dx * c - dz * s) || (Math.random() < 0.5 ? -1 : 1), heavy ? 7 : 4);
+    if (this.settings.blood && !graze) tv.char.bloody(Math.sign(dx * c - dz * s) || (Math.random() < 0.5 ? -1 : 1), heavy ? 7 : 4);
     tv.anim.onHit(tgt, (dx * c - dz * s) / l, (dx * s + dz * c) / l, lat, type, heavy, vert);
   }
 
@@ -910,6 +915,13 @@ export class Game {
         this.embers.emit(this.at(ev.id, 0.2), 8, { color: 0xc9b894, speed: 1.2, size: 0.25, life: 0.5, grow: 0.6, alpha: 0.35 });
         this.play('dodge', this.at(ev.id));
         break;
+      case 'graze': {
+        // The blade only grazes someone still reeling: a flinch and a spark, no wound.
+        this.reactHit(ev.attacker, ev.target, 'slash', false, true);
+        this.sparks.burst(pos2(ev.pos, 1.3), 5, 0xffe0a0, 3, { life: 0.18 });
+        this.play('block', pos2(ev.pos), 0.35);
+        break;
+      }
       case 'block':
         {
           const av = this.views.get(ev.attacker);

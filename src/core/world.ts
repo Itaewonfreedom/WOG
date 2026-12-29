@@ -480,7 +480,8 @@ export class World {
         const a = live[i];
         const b = live[j];
         const d = dist(a.pos, b.pos);
-        const min = a.radius + b.radius;
+        // (a little more than the radii used for reach: drawn bodies lean and are wider when large)
+        const min = a.radius + b.radius + (a.isPlayer || b.isPlayer ? 0.08 : 0.2) + Math.max(0, a.size - 1, b.size - 1) * 0.5;
         if (d < min && d > 1e-4) {
           const push = scale(norm(sub(b.pos, a.pos)), (min - d) * 0.5);
           // Dodging player slips through enemies instead of being blocked.

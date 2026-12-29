@@ -139,7 +139,7 @@ export const T = {
   runSpeed: 5.4,
   /** Change of walking / running speed per tick (m/s): speeding up, slowing down. */
   accel: 0.45,
-  brake: 0.6,
+  brake: 0.48,
   /** Facing an enemy: share of the full speed when stepping sideways / backward. */
   strafeSpeed: 0.68,
   backSpeed: 0.5,

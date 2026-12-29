@@ -135,6 +135,12 @@ export interface Brain {
   cooldown: number;
   strafeDir: 1 | -1;
   strafeTimer: number;
+  /** Bearing around the player this enemy waits at (rad), and its own wandering from it. */
+  post: number;
+  drift: number;
+  reach: number;
+  /** Personal walking pace (×). */
+  gaitPace: number;
   /** Planned attack while approaching. */
   plan: string | null;
   guardTimer: number;
@@ -236,6 +242,7 @@ export type CombatEvent =
   | { type: 'glance'; attacker: number; target: number; pos: Vec2 }
   | { type: 'haft'; attacker: number; target: number; pos: Vec2 }
   | { type: 'evade'; id: number; attacker: number }
+  | { type: 'graze'; attacker: number; target: number; pos: Vec2 }
   | { type: 'block'; defender: number; attacker: number; pos: Vec2; enemy: boolean }
   | { type: 'guardBreak'; id: number; pos: Vec2 }
   | { type: 'deflect'; defender: number; attacker: number; pos: Vec2; arrow?: boolean }

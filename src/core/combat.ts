@@ -119,8 +119,13 @@ export function stepScripted(w: World, f: Fighter): Vec2 {
     case 'gale':
       return galeMotion(w, f);
     case 'quickshot':
+      {
+        const q = w.get(a.targetId);
+        if (q && a.t < 6) f.yaw = turnToward(f.yaw, f.yawTo(q.pos), 0.6);
+      }
       if (a.t === 6) quickshotRelease(w, f);
-      return { x: 0, z: 0 };
+      // Coming out of a run, two or three braking steps under the shot.
+      return scale(f.gait, 0.78 / 60);
     case 'recoil':
     case 'hitstun':
     case 'stagger':
@@ -139,9 +144,10 @@ function attackMotion(w: World, f: Fighter): Vec2 {
   const m = a.move!;
   const tgt = w.get(a.targetId);
   if (tgt && tgt.targetable && a.t <= (m.trackUntil ?? 0)) {
-    const rate = f.isPlayer ? 0.5 : (f.arch?.turnRate ?? 0.12) * 1.4;
+    const rate = f.isPlayer ? 0.6 : (f.arch?.turnRate ?? 0.12) * 1.4;
     f.yaw = turnToward(f.yaw, f.yawTo(tgt.pos), rate);
   }
+  else if (f.isPlayer && a.dir && a.t <= (m.trackUntil ?? 0)) f.yaw = turnToward(f.yaw, toYaw(a.dir), 0.6);
   if (!a.lunge) return { x: 0, z: 0 };
   const [t0, t1] = lungeWindow(m, a.lunge);
   if (a.t <= t0 || a.t > t1) return { x: 0, z: 0 };
@@ -149,7 +155,9 @@ function attackMotion(w: World, f: Fighter): Vec2 {
   const e1 = smooth((a.t - t0) / (t1 - t0));
   let step = a.lunge * (e1 - e0);
   if (tgt && tgt.targetable && f.gapTo(tgt) < 0.25) step = 0;
-  return scale(f.forward(), step);
+  // (the player drives at the target even while the shoulders are still coming round)
+  const way = f.isPlayer && tgt && tgt.targetable ? norm(sub(tgt.pos, f.pos)) : f.isPlayer && a.dir ? a.dir : f.forward();
+  return scale(way, step);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -365,7 +373,11 @@ export function lateGuardFeedback(w: World, input: InputFrame): void {
 }
 
 export function damagePlayer(w: World, att: Fighter, p: Fighter, damage: number, heavy: boolean): void {
-  if (w.tick < w.ps.mercyUntil) return; // still reeling from the last hit
+  if (w.tick < w.ps.mercyUntil) {
+    // Still reeling from the last hit: this one only grazes.
+    if (p.alive && !p.is('dodge')) w.emit({ type: 'graze', attacker: att.id, target: p.id, pos: p.pos });
+    return;
+  }
   w.ps.mercyUntil = w.tick + (w.settings.forgiving ? T.mercyTicks : T.mercyTicksHard);
   w.lastBlow = { by: att.arch?.name ?? '적', grade: att.act.move?.unblockable ?? 'none', arrow: !!att.act.move?.projectile };
   const dmg = damage * w.settings.enemyDamage;

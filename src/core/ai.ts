@@ -25,6 +25,10 @@ export function makeBrain(w: World, f: Fighter): Brain {
     slot: 0,
     rangedCooldown: Math.round(w.rng.range(60, 140)),
     breakout: false,
+    post: 0,
+    drift: 0,
+    reach: 0,
+    gaitPace: w.rng.range(0.88, 1.1),
   };
 }
 
@@ -92,6 +96,7 @@ export function updateAI(w: World): void {
   }
 
   director(w, enemies);
+  assignPosts(w, enemies);
   enemies.forEach((e, i) => {
     e.brain!.slot = i;
     think(w, e);
@@ -233,35 +238,83 @@ function think(w: World, e: Fighter): void {
       const want = Math.max(0.3, reach * 0.8 + (plan.lunge > 2 ? plan.lunge * 0.6 : 0));
       if (gap <= want) {
         // In reach: strike — unless an ally's blow is about to land (wait a beat, stay put).
-        if (tryAttack(w, e, plan)) b.plan = null;
+        if (tryAttack(w, e, plan)) {
+          b.plan = null;
+          return;
+        }
+        // (circling on guard while waiting for that beat)
+        e.vel = add(scale(rightOf(e.yaw), b.strafeDir * speed * 0.3), scale(norm(sub(p.pos, e.pos)), gap < want * 0.6 ? -speed * 0.2 : 0));
+        keepApart(w, e);
         return;
       }
-      e.vel = scale(norm(sub(p.pos, e.pos)), speed);
+      e.vel = scale(norm(sub(p.pos, e.pos)), speed * b.gaitPace);
+      keepApart(w, e);
       return;
     }
   }
 
-  // Circle at a respectful distance, occasionally switching direction.
-  const ring = arch.ai.preferredRange + 1.6 + (b.slot % 3) * 0.7;
-  const toP = norm(sub(p.pos, e.pos));
-  const tangent = scale(rightOf(e.yaw), b.strafeDir);
-  let radial = 0;
-  if (d < ring - 0.5) radial = -1;
-  else if (d > ring + 0.5) radial = 1;
-  const dir = add(scale(toP, radial), scale(tangent, 0.6));
-  e.vel = scale(norm(dir), speed * (radial === 1 && d > ring + 3 ? 0.9 : 0.45));
-  // Avoid crowding allies.
+  // Wait for an opening at one's own post around the player: the group spreads into a fan, drifts,
+  // stops, shifts its weight, and moves again — never a queue, never a row of statues.
+  if (--b.strafeTimer <= 0) {
+    b.strafeTimer = Math.round(w.rng.range(70, 190));
+    b.strafeDir = b.strafeDir === 1 ? -1 : 1;
+    b.drift = w.rng.range(-0.3, 0.3);
+    b.reach = w.rng.range(-0.5, 0.7);
+  }
+  const ring = arch.ai.preferredRange + 1.7 + b.reach;
+  const post = add(p.pos, scale(fromYaw(b.post + b.drift), ring));
+  const to = sub(post, e.pos);
+  const off = len(to);
+  // Get there around the player, not through: far off-bearing, circle first.
+  const now = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+  const turn = wrapPi(b.post + b.drift - now);
+  const pace = speed * b.gaitPace * (d > ring + 3 ? 0.9 : off > 1.2 ? 0.55 : off > 0.35 ? 0.35 : 0);
+  if (pace > 0) {
+    const around = scale(rightOf(Math.atan2(-Math.sin(now), -Math.cos(now))), Math.sign(turn));
+    const dir = Math.abs(turn) > 0.35 && d < ring + 2 ? add(scale(around, 1), scale(norm(sub(p.pos, e.pos)), Math.max(-1, Math.min(1, d - ring)))) : to;
+    e.vel = scale(norm(dir), pace);
+  }
+  keepApart(w, e);
+}
+
+/** Steer away from allies: nobody fights shoulder to shoulder or stabs through a friend. */
+function keepApart(w: World, e: Fighter): void {
   for (const o of w.fighters) {
     if (o === e || o.team !== 'enemy' || !o.targetable) continue;
     const off = sub(e.pos, o.pos);
     const l = len(off);
-    if (l < 1.8 && l > 1e-3) e.vel = add(e.vel, scale(off, ((1.8 - l) / l) * 1.2));
+    if (l < 2.1 && l > 1e-3) e.vel = add(e.vel, scale(off, ((2.1 - l) / l) * 1.5));
   }
-  if (--b.strafeTimer <= 0) {
-    b.strafeTimer = Math.round(w.rng.range(80, 200));
-    b.strafeDir = b.strafeDir === 1 ? -1 : 1;
-  }
+  const max = e.arch!.speed * 1.1;
+  const v = len(e.vel);
+  if (v > max) e.vel = scale(e.vel, max / v);
 }
+
+/**
+ * Posts around the player: enemies keep their left-to-right order and take evenly spread bearings
+ * around the middle of the group (never fully behind the player, who must be able to see them).
+ */
+function assignPosts(w: World, enemies: Fighter[]): void {
+  const p = w.player;
+  const melee = enemies.filter((e) => !e.arch!.ai.ranged && e.arch!.id !== 'dummy');
+  if (melee.length === 0) return;
+  let mx = 0;
+  let mz = 0;
+  for (const e of melee) {
+    const d = e.distTo(p) || 1;
+    mx += (e.pos.x - p.pos.x) / d;
+    mz += (e.pos.z - p.pos.z) / d;
+  }
+  // (surrounded evenly: keep facing where the player looks)
+  const mid = Math.hypot(mx, mz) > 0.2 ? Math.atan2(mx, mz) : p.yaw;
+  const rel = (e: Fighter) => wrapPi(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - mid);
+  const order = [...melee].sort((a, b) => rel(a) - rel(b) || a.id - b.id);
+  const n = order.length;
+  const step = n > 1 ? Math.min(0.95, 2.4 / (n - 1)) : 0;
+  order.forEach((e, i) => (e.brain!.post = mid + (i - (n - 1) / 2) * step));
+}
+
+const wrapPi = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Poise exhausted: stop being a punching bag. */
 function breakOut(w: World, e: Fighter, gap: number): void {

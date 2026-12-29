@@ -427,6 +427,7 @@ const _vel = new THREE.Vector3();
 const AIM_ANCHOR = new THREE.Vector3();
 const ARCHER_HAND_START = new THREE.Vector3(0.05, 1.48, 0.46);
 const ARCHER_HAND_ANCHOR = new THREE.Vector3(-0.08, 1.55, 0.02);
+const BLADE_DOWN = new THREE.Vector3(-0.22, -0.95, 0.12).normalize();
 /** Hilt to point (m) of what each kind of fighter strikes with. */
 const BLADE: Record<Family, number> = { ranger: 0.7, katana: 0.83, nodachi: 1.12, yari: 1.8, shield: 1.12, dual: 0.55, archer: 0.26, dummy: 0 };
 const HIT_FLAIL_R = new THREE.Vector3(-0.45, 1.3, 0.0);
@@ -651,6 +652,7 @@ export class Animator {
     if (this.approachOn) {
       const m = this.replMove!;
       this.attackPose(swingFor(this.family, m)!, m, swingTl(m), this.appr.t, this.replEntry, this.target, this.replEntryVel);
+      this.applyAim(this.replAim, swingTl(m), this.appr.t, this.target);
     } else this.actionPose(f, w, t, this.target);
 
     const vx = (f.pos.x - f.prevPos.x) * 60;
@@ -738,6 +740,8 @@ export class Animator {
       clonePose(this.entry, this.replEntry);
       this.replEntryVel.copy(this.entryVel);
       this.attackPose(sw, m, tl, at, this.replEntry, this.from, this.replEntryVel);
+      Object.assign(this.replAim, this.aim);
+      this.applyAim(this.replAim, tl, at, this.from);
       this.fixHands(this.from);
       this.from.bodyYaw = m.id === 'r_s4' ? wrapAngle(this.from.bodyYaw) : 0;
       if (r) {
@@ -927,7 +931,7 @@ export class Animator {
         else if (fam === 'katana' || fam === 'nodachi') clonePose(this.kp(K.guardKatana), out);
         if (a.kind === 'blockstun') {
           // The blow drives the shield arm into the chest and the hips back; they push out again.
-          const u = easeOut(t / 2) * (1 - smooth((t - 2) / 8));
+          const u = Math.sin(clamp01(t / 3.5) * Math.PI * 0.5) * (1 - smooth((t - 3) / 8));
           out.handL.z -= 0.2 * u;
           out.handL.y -= 0.05 * u;
           out.handR.z -= 0.08 * u;
@@ -1080,7 +1084,9 @@ export class Animator {
     const a = f.act;
     const big = a.kind === 'stagger';
     // Start from the pose the blow caught (mid-swing, guard…) and relax toward stance.
-    lerpPose(this.entry, this.stance, smooth(t / (a.dur * 0.7)), out);
+    // (each body its own way: how fast it recovers, which shoulder drops)
+    const own = Math.sin(f.id * 91.7 + f.serial * 3.1);
+    lerpPose(this.entry, this.stance, smooth(t / (a.dur * (0.7 + own * 0.12))), out);
     const h: HitInfo = this.hit && this.hitSerial === f.serial ? this.hit : DEFAULT_HIT;
     const rise = big ? 6 : 4;
     const u = Math.sin(Math.min(1, t / rise) * Math.PI * 0.5) * (1 - smooth((t - a.dur * 0.45) / (a.dur * 0.55)));
@@ -1089,6 +1095,9 @@ export class Animator {
     const over = Math.sin(clamp01((t - a.dur * 0.6) / (a.dur * 0.4)) * Math.PI);
     out.lean += h.pz * (0.46 * u - 0.1 * over) * amp;
     out.roll += -h.px * (0.36 * u - 0.08 * over) * amp;
+    out.roll += own * 0.13 * u;
+    out.torsoYaw += own * 0.2 * u;
+    out.headYaw -= own * 0.16 * u;
     out.pelvis.x += h.px * 0.12 * amp * u;
     out.pelvis.z += h.pz * 0.12 * amp * u;
     out.pelvis.y -= (big ? 0.15 : 0.08) * u;
@@ -1139,7 +1148,7 @@ export class Animator {
     if (!h || this.hitAge > 0.4) return;
     const k = f.act.kind;
     if (k === 'hitstun' || k === 'stagger' || k === 'dead' || k === 'finished') return;
-    const s = Math.sin(Math.min(1, this.hitAge / 0.05) * Math.PI * 0.5) * Math.exp(-this.hitAge / 0.1) * (h.heavy ? 0.6 : 0.4) * h.amp;
+    const s = Math.sin(Math.min(1, this.hitAge / 0.05) * Math.PI * 0.5) * Math.exp(-this.hitAge / 0.12) * (h.heavy ? 1 : 0.72) * h.amp;
     out.lean += h.pz * 0.25 * s;
     out.roll -= h.px * 0.2 * s;
     out.torsoYaw += h.lat * 0.4 * s;
@@ -1309,8 +1318,10 @@ export class Animator {
     // The arrow is spawned and moved on the startup tick, so it is on screen from display time
     // startup − 1: the string is released on that same frame (no second, nocked arrow).
     const released = t >= m.startup - 1;
-    lerpPose(this.stance, this.kp(K.archerDraw), smooth(t / 8), out);
-    out.handR.copy(ARCHER_HAND_START).lerp(ARCHER_HAND_ANCHOR, released ? 1 : draw);
+    // From however the body stood: raise the bow, then the hand finds the string.
+    lerpPose(this.entry, this.kp(K.archerDraw), smooth(t / 12), out);
+    _v1.copy(ARCHER_HAND_START).lerp(ARCHER_HAND_ANCHOR, released ? 1 : draw);
+    out.handR.lerpVectors(this.entry.handR, _v1, smooth(t / 12));
     if (released) out.handR.x -= 0.08;
     if (released) out.handR.y += 0.02;
     if (released) out.handR.z -= 0.08;
@@ -1458,11 +1469,11 @@ export class Animator {
    * meets the body that is there instead of stopping short of it or passing clean through.
    */
   private contactAim(f: Fighter, w: World, m: MoveDef, sw: Swing, tl: SwingTimeline, t: number, out: Pose): void {
+    const A = this.aim;
+    A.on = false;
     if (m.type === 'blunt' || m.feint || m.id === 'r_s4' || m.id === 'du_leap') return;
     const v = w.get(f.act.targetId);
     if (!v || (!v.alive && !v.is('finished'))) return;
-    const wgt = t < tl.release ? 0 : t < tl.contact ? smooth((t - tl.release) / (tl.contact - tl.release)) : 1 - smooth((t - tl.contact - 1) / Math.max(3, tl.followEnd - tl.contact));
-    if (wgt <= 0) return;
     const c = Math.cos(f.yaw);
     const s = Math.sin(f.yaw);
     const dx = v.pos.x - f.pos.x;
@@ -1473,15 +1484,27 @@ export class Animator {
     const strike = this.kp(sw.strike);
     const blade = BLADE[this.family];
     const want = m.type === 'thrust' ? D + 0.02 - blade : D - 0.13 - blade * 0.68;
-    const dzHand = Math.max(-0.16, Math.min(0.24, want - strike.handR.z));
+    A.dz = Math.max(-0.16, Math.min(0.24, want - strike.handR.z));
     _v2.copy(strike.handR);
-    _v2.z += dzHand;
-    const shift = Math.min(0.16, reachShift(strike, _v2));
-    out.handR.z += dzHand * wgt;
-    out.handL.z += (this.family === 'dual' ? dzHand : shift) * wgt;
-    if (m.type === 'thrust') out.handR.x += Math.max(-0.12, Math.min(0.12, L * 0.6)) * wgt;
-    out.pelvis.z += shift * wgt;
-    out.lean += shift * 0.4 * wgt;
+    _v2.z += A.dz;
+    A.shift = Math.min(0.16, reachShift(strike, _v2));
+    A.x = m.type === 'thrust' ? Math.max(-0.12, Math.min(0.12, L * 0.6)) : 0;
+    A.on = true;
+    this.applyAim(A, tl, t, out);
+  }
+
+  /** The reach correction of the attack being drawn, and of the one that was just replaced. */
+  private readonly aim = { on: false, dz: 0, shift: 0, x: 0 };
+  private readonly replAim = { on: false, dz: 0, shift: 0, x: 0 };
+  private applyAim(A: { on: boolean; dz: number; shift: number; x: number }, tl: SwingTimeline, t: number, out: Pose): void {
+    if (!A.on) return;
+    const wgt = t < tl.release ? 0 : t < tl.contact ? smooth((t - tl.release) / (tl.contact - tl.release)) : 1 - smooth((t - tl.contact - 1) / Math.max(3, tl.followEnd - tl.contact));
+    if (wgt <= 0) return;
+    out.handR.z += A.dz * wgt;
+    out.handL.z += (this.family === 'dual' ? A.dz : A.shift) * wgt;
+    out.handR.x += A.x * wgt;
+    out.pelvis.z += A.shift * wgt;
+    out.lean += A.shift * 0.4 * wgt;
     this.fixHands(out);
   }
 
@@ -1617,14 +1640,16 @@ export class Animator {
     this.riseY += (rise - this.riseY) * (1 - Math.exp(-this.dtSim * 9));
     if (loco) out.pelvis.y += this.riseY;
     this.gaitYaw = 0;
-    if (!moving) {
-      this.runArmK *= Math.exp(-this.dtSim * 9);
-      this.strollK *= Math.exp(-this.dtSim * 8);
-      return;
-    }
     const style = GAIT[this.family];
-    const run = clamp01((speed - 2.5) / 2.6) * clamp01(lz * 1.3);
-    const walk = Math.min(1, speed / 1.6);
+    const run = moving ? clamp01((speed - 2.5) / 2.6) * clamp01(lz * 1.3) : 0;
+    const walk = moving ? Math.min(1, speed / 1.6) : 0;
+    // How the sword is carried on the move, on one slow clock: it is still being brought back to
+    // guard while the feet have already stopped (never dropped from one frame to the next).
+    const carry = 1 - Math.exp(-this.dtSim * 7);
+    this.strollK += ((k === 'free' ? walk * (1 - run) : 0) - this.strollK) * carry;
+    this.runArmK += ((k === 'free' ? run : 0) - this.runArmK) * carry;
+    if (this.family === 'ranger' && k === 'free') this.carrySword(out);
+    if (!moving) return;
     const g = this.planter.gait;
     const split = this.planter.split;
     // Upright walk: the hips ride a little higher than in the fighting stance and rise and fall
@@ -1643,29 +1668,11 @@ export class Animator {
     const twist = split * (0.12 * walk + 0.1 * run);
     this.gaitYaw = -twist;
     out.pelvisYaw -= twist;
-    out.torsoYaw += twist * (two ? 2.5 : 2.1);
+    out.torsoYaw += twist * (two ? 2.5 : 2.5);
     out.headYaw -= twist * 1.1;
     out.roll += g * 0.035 * style.sway * walk;
-    // (eased slowly, so braking from a run does not wave the sword through this pose)
-    this.strollK += (walk * (1 - run) - this.strollK) * (1 - Math.exp(-this.dtSim * 4));
-    if (this.family === 'ranger') {
-      // Strolling: the sword arm hangs, the point low.
-      const w = this.strollK * 0.75;
-      const key = this.kp(K.walkRanger);
-      out.handR.lerp(key.handR, w);
-      out.handL.lerp(key.handL, w);
-      slerpDir(out.bladeR, key.bladeR, w, out.bladeR);
-    }
-    this.runArmK += (run - this.runArmK) * (1 - Math.exp(-this.dtSim * 8));
-    if (this.family === 'ranger' && this.runArmK > 0.001) {
-      const runKey = this.kp(K.runRanger);
-      const k2 = this.runArmK;
-      out.handR.lerp(runKey.handR, k2);
-      out.handL.lerp(runKey.handL, k2 * 0.7);
-      slerpDir(out.bladeR, runKey.bladeR, k2, out.bladeR);
-    }
     // Arms swing against the legs and ride up at the ends of the swing.
-    const arm = (0.15 * walk + 0.07 * run) * (two ? 0.32 : 1);
+    const arm = (0.19 * walk + 0.05 * run) * (two ? 0.34 : 1);
     out.handR.z += split * arm;
     out.handL.z -= split * arm * 1.2;
     // Forward hands ride up, trailing hands drop (the forearm swings from the elbow).
@@ -1674,6 +1681,26 @@ export class Animator {
     out.bladeR.y += split * (two ? 0.07 * walk : 0.14 * run);
     out.bladeR.normalize();
     this.fixHands(out);
+  }
+
+  /** Strolling, the sword arm hangs with the point low; running, the blade trails behind. The two
+   *  carries are joined through “point down”, not by waving the blade round the side. */
+  private carrySword(out: Pose): void {
+    const w1 = this.strollK * 0.75;
+    if (w1 > 0.001) {
+      const key = this.kp(K.walkRanger);
+      out.handR.lerp(key.handR, w1);
+      out.handL.lerp(key.handL, w1);
+      slerpDir(out.bladeR, key.bladeR, w1, out.bladeR);
+    }
+    const k2 = this.runArmK;
+    if (k2 > 0.001) {
+      const key = this.kp(K.runRanger);
+      out.handR.lerp(key.handR, k2);
+      out.handL.lerp(key.handL, k2 * 0.7);
+      if (k2 < 0.5) slerpDir(out.bladeR, BLADE_DOWN, k2 * 2, out.bladeR);
+      else slerpDir(_v1.copy(BLADE_DOWN), key.bladeR, k2 * 2 - 1, out.bladeR);
+    }
   }
 
   private feetMode(f: Fighter, p: Pose, t: number): FeetMode {

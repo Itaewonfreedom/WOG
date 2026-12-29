@@ -339,12 +339,16 @@ export function startAttack(w: World, p: Fighter, inp: InputFrame, move: MoveDef
   const ps = w.ps;
   const target = pickTarget(w, p, inp, T.softTargetRange);
   let lunge = move.lunge * 0.3;
+  // The body whips round over the first ticks of the wind-up instead of snapping to the target.
+  const first = move.trackUntil ? 0.7 : 3.2;
+  let dir: Vec2 | undefined;
   if (target) {
-    p.yaw = p.yawTo(target.pos);
+    p.yaw = turnToward(p.yaw, p.yawTo(target.pos), first);
     const gap = dist(p.pos, target.pos) - p.radius - target.radius;
     lunge = Math.max(0, Math.min(move.lunge, gap - contactGap(move)));
   } else if (len(inp.move) > 0.2) {
-    p.yaw = toYaw(inp.move);
+    p.yaw = turnToward(p.yaw, toYaw(inp.move), first);
+    dir = norm(inp.move);
   }
   let postureBonus = 1;
   let dmgBonus = 1;
@@ -362,6 +366,7 @@ export function startAttack(w: World, p: Fighter, inp: InputFrame, move: MoveDef
     move,
     hit: new Set(),
     targetId: target?.id,
+    dir,
     lunge,
     opener,
     button: btn,
@@ -506,7 +511,7 @@ function tryQuickshot(w: World, p: Fighter): boolean {
     return false;
   }
   const tgt = pickTarget(w, p, w.input, 28);
-  if (tgt) p.yaw = p.yawTo(tgt.pos);
+  if (tgt) p.yaw = turnToward(p.yaw, p.yawTo(tgt.pos), 0.6);
   p.set('quickshot', T.quickshotDur, { targetId: tgt?.id });
   return true;
 }

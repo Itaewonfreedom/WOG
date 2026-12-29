@@ -1194,14 +1194,17 @@ describe('리뷰 회귀 2', () => {
       expect(hands.length, kind).toBeGreaterThan(0);
       // The attacker was replaced on its contact tick (recoil / overextended) — its first held
       // frame is still the blow at contact.
-      expect(hands[0].distanceTo(roStrike.handR), kind).toBeLessThan(0.02);
+      // (the strike key, plus the reach correction toward the body that is there: forward only)
+      expect(Math.hypot(hands[0].x - roStrike.handR.x, hands[0].y - roStrike.handR.y), kind).toBeLessThan(0.02);
+      expect(Math.abs(hands[0].z - roStrike.handR.z), kind).toBeLessThan(0.25);
     }
     // The player's slash bounced off a shield.
     const s1 = getMove('r_s1');
     const strike = stanceKeyPose('player', __animTest.RANGER.r_s1.strike);
     const hands = holdFrames((_w, sim) => sim.tap('slash'), (w) => w.player, 'shield');
     expect(hands.length).toBeGreaterThan(0);
-    expect(hands[0].distanceTo(strike.handR)).toBeLessThan(0.02);
+    expect(Math.hypot(hands[0].x - strike.handR.x, hands[0].y - strike.handR.y)).toBeLessThan(0.02);
+    expect(Math.abs(hands[0].z - strike.handR.z)).toBeLessThan(0.25);
     void s1;
   });
 
@@ -2344,6 +2347,66 @@ describe('걸음걸이 (절지 않는다)', () => {
     expect(w.player.speed).toBeGreaterThan(1);
     sim.run(12);
     expect(w.player.speed).toBeLessThan(0.01);
+  });
+});
+
+describe('실제 전투의 움직임', () => {
+  it('여러 적이 한 줄로 몰려 서 있지 않고 부채꼴로 벌려 서며, 서로 겹치지 않는다', () => {
+    for (const seed of [3, 8, 21]) {
+      const w = new World(seed);
+      const p = w.player;
+      p.pos = { x: 0, z: 0 };
+      p.hp = p.maxHp = 1e9;
+      w.settings.invincible = true;
+      const es = (['ronin', 'spear', 'shield', 'duelist'] as const).map((a, i) => w.spawn(a, { x: -1.5 + i, z: 9 }, Math.PI));
+      let spread = 0;
+      let n = 0;
+      let tight = 0;
+      const still = new Array(4).fill(0) as number[];
+      for (let t = 0; t < 600; t++) {
+        w.update(1 / 60, emptyInput());
+        w.drainEvents();
+        if (t < 240) continue;
+        const b = es.map((e) => Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z));
+        spread += Math.max(...b) - Math.min(...b);
+        n++;
+        for (let i = 0; i < 4; i++) {
+          for (let j = i + 1; j < 4; j++) if (es[i].distTo(es[j]) < 0.95) tight++;
+          if (es[i].is('free') && es[i].speed < 0.05) still[i]++;
+        }
+      }
+      expect(spread / n, `seed ${seed}`).toBeGreaterThan(1.4);
+      expect(tight / n, `seed ${seed}`).toBeLessThan(0.15);
+      for (const k of still) expect(k / n, `seed ${seed} ${still}`).toBeLessThan(0.6);
+    }
+  });
+
+  it('달리다 멈춰도, 걷다 멈춰도 손과 칼끝이 한 프레임에 튀지 않는다', () => {
+    for (const z of [1, 0.57]) {
+      const w = soloWorld();
+      const sim = new Sim(w, 60);
+      sim.move = { x: 0, z };
+      sim.run(70);
+      sim.move = { x: 0, z: 0 };
+      let hand = 0;
+      let tip = 0;
+      let first = true;
+      const h0 = new THREE.Vector3();
+      const b0 = new THREE.Vector3();
+      sim.run(60, (f, _v, pose) => {
+        if (!f.isPlayer) return;
+        const b = pose.handR.clone().addScaledVector(pose.bladeR, 0.7);
+        if (!first) {
+          hand = Math.max(hand, pose.handR.distanceTo(h0), 0);
+          tip = Math.max(tip, b.distanceTo(b0));
+        }
+        first = false;
+        h0.copy(pose.handR);
+        b0.copy(b);
+      });
+      expect(hand, `${z}`).toBeLessThan(0.07);
+      expect(tip, `${z}`).toBeLessThan(0.3);
+    }
   });
 });
 
