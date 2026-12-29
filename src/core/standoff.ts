@@ -121,7 +121,7 @@ export class Standoff {
         if (this.t >= this.impact && L) {
           this.end(w);
           // The first failed face-off is a lesson, not a punishment.
-          damagePlayer(w, L, p, T.standoffFailDamage * (w.settings.forgiving && !w.stats.standoffKills && !this.failed ? 0.3 : 1), true);
+          damagePlayer(w, L, p, T.standoffFailDamage * (w.settings.forgiving && !w.stats.standoffKills && !this.failed ? 0.3 : 1), true, 'standoff');
           this.failed = true;
         }
         return;

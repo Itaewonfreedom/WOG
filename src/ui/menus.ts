@@ -257,7 +257,7 @@ export class Menus {
     this.practice.classList.toggle('on', on);
   }
 
-  showResult(win: boolean, s: Stats, blow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean } | null = null, falls = 0): void {
+  showResult(win: boolean, s: Stats, blow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean; standoff?: boolean } | null = null, falls = 0): void {
     this.hideAll();
     const box = win ? this.victory : this.over;
     const rows: [string, string | number][] = [
@@ -275,7 +275,7 @@ export class Menus {
     ];
     (box.querySelector('.stats') as HTMLElement).innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
     if (!win) {
-      const how = !blow ? '' : blow.arrow ? '화살 — 링이 닿을 때 방패, 또는 옆으로 회피' : blow.grade === 'red' ? '빨간 링 — 링이 닿을 때 방패 + 회피(흘리기), 또는 회피' : blow.grade === 'blue' ? '파란 링 — 막지 말고 링이 닿는 순간 방패로 튕기기' : '흰 링 — 방패를 들고 있기만 해도 막힌다';
+      const how = !blow ? '' : blow.standoff ? '일대일 대치 — 누르고 있다가 적이 움직이는 순간 뗀다' : blow.arrow ? '화살 — 링이 닿을 때 방패, 또는 옆으로 회피' : blow.grade === 'red' ? '빨간 링 — 링이 닿을 때 방패 + 회피(흘리기), 또는 회피' : blow.grade === 'blue' ? '파란 링 — 막지 말고 링이 닿는 순간 방패로 튕기기' : '흰 링 — 방패를 들고 있기만 해도 막힌다';
       (box.querySelector('.cause') as HTMLElement).innerHTML = blow ? `<b>${blow.by}</b>에게 쓰러졌다<br><small>${how}</small>` : '칼끝은 한 치 차이로 갈린다.';
       (box.querySelector('.easier') as HTMLElement).style.display = falls >= 2 && this.settings.difficulty !== 'easy' ? '' : 'none';
     }

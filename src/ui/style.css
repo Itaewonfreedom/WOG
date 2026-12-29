@@ -1023,9 +1023,19 @@ body.touch-ui #fps {
     left: 46vw;
     max-width: 30vw;
   }
+  /* (one line of advice at a time; the glowing button already says the rest) */
+  body.touch-ui:has(#tip.on) #prompt {
+    visibility: hidden;
+  }
 }
 /* Portrait phones: health goes under the arrows, clear of the thumb cluster. */
 @media (orientation: portrait) {
+  /* (clear of the enemies in the upper half and of the title above them) */
+  body.touch-ui #tip {
+    top: auto;
+    bottom: 27vh;
+    max-width: 84vw;
+  }
   body.touch-ui .t-row {
     max-width: 48vw;
   }

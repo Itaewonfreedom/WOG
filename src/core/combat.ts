@@ -372,14 +372,14 @@ export function lateGuardFeedback(w: World, input: InputFrame): void {
   w.emit({ type: 'text', text: '늦었다', sub: '링이 닿기 전에', style: 'bad', id: w.player.id });
 }
 
-export function damagePlayer(w: World, att: Fighter, p: Fighter, damage: number, heavy: boolean): void {
+export function damagePlayer(w: World, att: Fighter, p: Fighter, damage: number, heavy: boolean, cause: 'blow' | 'arrow' | 'standoff' = 'blow'): void {
   if (w.tick < w.ps.mercyUntil) {
     // Still reeling from the last hit: this one only grazes.
     if (p.alive && !p.is('dodge')) w.emit({ type: 'graze', attacker: att.id, target: p.id, pos: p.pos });
     return;
   }
   w.ps.mercyUntil = w.tick + (w.settings.forgiving ? T.mercyTicks : T.mercyTicksHard);
-  w.lastBlow = { by: att.arch?.name ?? '적', grade: att.act.move?.unblockable ?? 'none', arrow: !!att.act.move?.projectile };
+  w.lastBlow = { by: att.arch?.name ?? '적', grade: att.act.move?.unblockable ?? 'none', arrow: cause === 'arrow' || !!att.act.move?.projectile, standoff: cause === 'standoff' };
   const dmg = damage * w.settings.enemyDamage;
   if (!w.settings.invincible) p.hp -= dmg;
   w.stats.damageTaken += dmg;

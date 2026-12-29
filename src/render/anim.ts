@@ -724,6 +724,8 @@ export class Animator {
     this.kind = a.kind;
     this.serial = f.serial;
     this.galeSeg = -1;
+    this.loose = -1;
+    this.lastDraw = 0;
     this.stepPlanned = false;
     this.snapshot(this.from);
     // An attack replaced mid-way (deflected, flowed, bounced, parried, issen'd, interrupted…): the
@@ -830,12 +832,12 @@ export class Animator {
     if (t < tl.followEnd) {
       // Follow-through: carries the speed out of contact, then brakes.
       const u = (t - tl.contact) / Math.max(1e-3, tl.followEnd - tl.contact);
-      if (this.blockedSerial === this.serial && !this.approachOn) return this.rebound(strike, follow, t - tl.contact, out);
+      if (this.blockedSerial === this.atkSerial && !this.approachOn) return this.rebound(strike, follow, t - tl.contact, out);
       return lerpPoseParts(strike, follow, smooth(u * 1.2), easeOut(u), easeOut(u), out, pivot);
     }
     // Recovery: settle, then return to guard.
     const u = (t - tl.followEnd) / Math.max(1e-3, tl.end - tl.followEnd);
-    if (this.blockedSerial === this.serial && !this.approachOn) return lerpPose(this.rebound(strike, follow, tl.followEnd - tl.contact, _k4), this.stance, smooth(u), out);
+    if (this.blockedSerial === this.atkSerial && !this.approachOn) return lerpPose(this.rebound(strike, follow, tl.followEnd - tl.contact, _k4), this.stance, smooth(u), out);
     // A thrust starts back at once; the great sword is dragged up after the body has risen.
     const r = m.type === 'thrust' ? clamp01(u) : clamp01((u - 0.2) / 0.8);
     if (m.id.startsWith('ar_')) return lerpPoseParts(follow, this.stance, smooth(u * 1.6), smooth(u * 1.2), smooth(clamp01((u - 0.15) / 0.85)), out, pivot);
@@ -1470,14 +1472,19 @@ export class Animator {
    */
   private contactAim(f: Fighter, w: World, m: MoveDef, sw: Swing, tl: SwingTimeline, t: number, out: Pose): void {
     const A = this.aim;
+    // Once the blow has landed the correction is settled: the staggering victim is not chased.
+    if (t >= tl.contact - 1e-3 && this.aimSerial === f.serial) return this.applyAim(A, tl, t, out);
     A.on = false;
+    if (t >= tl.contact - 1e-3) this.aimSerial = f.serial;
     if (m.type === 'blunt' || m.feint || m.id === 'r_s4' || m.id === 'du_leap') return;
     const v = w.get(f.act.targetId);
     if (!v || (!v.alive && !v.is('finished'))) return;
     const c = Math.cos(f.yaw);
     const s = Math.sin(f.yaw);
-    const dx = v.pos.x - f.pos.x;
-    const dz = v.pos.z - f.pos.z;
+    // (positions as drawn this frame, between ticks)
+    const q = 1 - w.alpha;
+    const dx = v.pos.x - (v.pos.x - v.prevPos.x) * q - f.pos.x + (f.pos.x - f.prevPos.x) * q;
+    const dz = v.pos.z - (v.pos.z - v.prevPos.z) * q - f.pos.z + (f.pos.z - f.prevPos.z) * q;
     const D = (dx * s + dz * c) / f.size;
     if (D < 0.5) return;
     const L = (dx * c - dz * s) / f.size;
@@ -1494,6 +1501,7 @@ export class Animator {
   }
 
   /** The reach correction of the attack being drawn, and of the one that was just replaced. */
+  private aimSerial = -1;
   private readonly aim = { on: false, dz: 0, shift: 0, x: 0 };
   private readonly replAim = { on: false, dz: 0, shift: 0, x: 0 };
   private applyAim(A: { on: boolean; dz: number; shift: number; x: number }, tl: SwingTimeline, t: number, out: Pose): void {

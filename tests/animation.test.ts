@@ -2381,6 +2381,43 @@ describe('실제 전투의 움직임', () => {
     }
   });
 
+  it('방패에 막힌 첫 칼에서 다음 칼로 이어질 때 칼 든 손이 튀지 않는다', () => {
+    const w = soloWorld();
+    const p = w.player;
+    p.hp = p.maxHp = 1e9;
+    const e = w.spawn('ronin', { x: 0, z: 1.9 }, Math.PI);
+    e.brain!.cooldown = 99999;
+    e.brain!.aware = false;
+    const sim = new Sim(w, 60);
+    p.set('guard', Infinity);
+    w.ps.guardStartTick = -9999;
+    sim.press('guard');
+    const m = getMove('ro_cut1');
+    e.set('attack', m.startup + m.active + m.recovery, { move: m, hit: new Set(), targetId: p.id, lunge: 0 });
+    let worst = 0;
+    let first = true;
+    let chained = false;
+    const h0 = new THREE.Vector3();
+    let told = false;
+    sim.run(m.startup + 40, (f, v, pose) => {
+      if (f !== e) return;
+      if (!told && sim.events.some((x) => x.ev.type === 'block')) {
+        v.anim.onBlocked(e);
+        told = true;
+      }
+      if (e.act.kind === 'attack' && e.act.move === m && e.act.t > m.startup + 12) {
+        const n = getMove('ro_cut2');
+        e.set('attack', n.startup + n.active + n.recovery, { move: n, hit: new Set(), targetId: p.id, lunge: 0 });
+        chained = true;
+      }
+      if (!first && chained) worst = Math.max(worst, pose.handR.distanceTo(h0));
+      first = false;
+      h0.copy(pose.handR);
+    });
+    expect(told && chained).toBe(true);
+    expect(worst).toBeLessThan(0.2);
+  });
+
   it('달리다 멈춰도, 걷다 멈춰도 손과 칼끝이 한 프레임에 튀지 않는다', () => {
     for (const z of [1, 0.57]) {
       const w = soloWorld();

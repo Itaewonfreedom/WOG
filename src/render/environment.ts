@@ -510,7 +510,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   // Crimson maple trees just outside the arena (trunk → props, canopy → swaying foliage mesh).
   const trees: THREE.Vector4[] = [];
   const treeSpots: [number, number, number][] = [[-0.5, 6.0, 1.25], [0.95, 7.0, 1.15], [2.0, 5.5, 1.3], [3.1, 7.5, 1.2], [-2.1, 6.5, 1.1], [0.42, 15, 1.35], [1.5, 17, 1.2], [-1.35, 14, 1.3], [-2.75, 16, 1.4]];
-  for (const [da, dr, s] of treeSpots) {
+  for (const [da, dr, s] of high ? treeSpots : treeSpots.slice(0, 6)) {
     const a = TORII_AZ + da, r = R + dr;
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
     const lean = new THREE.Vector3(rng() - 0.5, 0, rng() - 0.5).multiplyScalar(0.9 * s);
@@ -548,7 +548,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   }
 
   // Dark pines behind the field: a mid-ground between the arena and the hills.
-  for (let i = 0; i < (high ? 14 : 8); i++) {
+  for (let i = 0; i < (high ? 14 : 5); i++) {
     const a = rng() * TAU, r = R + 20 + rng() * 26, s = 1.1 + rng() * 0.9;
     const x = Math.sin(a) * r, z = Math.cos(a) * r, y0 = terrainH(x, z);
     if (pathMask(x, z) > 0.05 || blocked(x, z, 2)) continue;
@@ -705,7 +705,7 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
   };
 
   // Short arena turf (0.25–0.55 m inside the arena so feet stay readable).
-  const shortCount = high ? 14000 : 6000;      // tufts of 3 blades
+  const shortCount = high ? 14000 : 3400;      // tufts of 3 blades
   const shortMesh = new THREE.InstancedMesh(own(makeTuftGeometry(3)), own(makeGrassMaterial('short', U, {
     uRoot: { value: col(C.grassRoot) }, uMid: { value: col(C.grassMid) }, uTip: { value: col(C.grassTip) },
     uPlume: { value: col(C.plume) }, uStiff: { value: 0.5 }, uSss: { value: 0.55 },
@@ -763,12 +763,12 @@ export function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRende
     };
     const drifts = Array.from({ length: 26 }, () => { const a = rng() * TAU, r = 3.5 + Math.sqrt(rng()) * (R - 1.5); return [Math.sin(a) * r, Math.cos(a) * r, rng() < 0.62 ? 0xe0382c : 0xf4ecd8] as const; });
     const lam = own(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    scatter(g, lam, high ? 420 : 200, () => {
+    scatter(g, lam, high ? 420 : 150, () => {
       const d = drifts[Math.floor(rng() * drifts.length)], a = rng() * TAU, r = Math.abs(rng() + rng() - 1) * 1.9;
       const s = 0.8 + rng() * 0.5;
       return [d[0] + Math.cos(a) * r, d[1] + Math.sin(a) * r, s, s * (d[2] === 0xe0382c ? 1.25 : 0.8), d[2], 0];
     });
-    scatter(new THREE.DodecahedronGeometry(0.07), own(new THREE.MeshLambertMaterial({ flatShading: true })), high ? 240 : 110, () => {
+    scatter(new THREE.DodecahedronGeometry(0.07), own(new THREE.MeshLambertMaterial({ flatShading: true })), high ? 240 : 50, () => {
       const a = rng() * TAU, r = 2.5 + Math.sqrt(rng()) * R, s = 0.5 + rng() * 1.1;
       return [Math.sin(a) * r, Math.cos(a) * r, s, s * 0.55, [0x9a9284, 0x857c70, 0xb0a690][Math.floor(rng() * 3)], 0.01];
     });

@@ -442,3 +442,41 @@ describe('회피', () => {
     expect(d.has('perfectDodge')).toBe(true);
   });
 });
+
+describe('방패를 톡 누른 뒤의 다음 입력', () => {
+  it('게임이 대신 방패를 들고 있는 동안의 회피·공격은 방패를 내린 것과 같게 나간다', () => {
+    for (const [btn, kind] of [['dodge', 'dodge'], ['slash', 'attack']] as const) {
+      const { w, d, e } = duel('armored', 2.2);
+      w.settings.forgiving = true;
+      const s = enemyAttack(w, e, 'ar_crush');
+      d.tick(s - Math.floor(T.telegraphLead) + 1);
+      d.tap('guard');
+      d.tick(18);
+      expect(w.player.act.kind, btn).toBe('guard');
+      d.tap(btn);
+      d.tick(2);
+      expect(w.player.act.kind, btn).toBe(kind);
+      if (btn === 'slash') expect(w.player.act.move?.id).not.toBe('r_bash');
+    }
+  });
+
+  it('닿을 수 없는 거리의 적 때문에 방패를 계속 들고 있지는 않는다', () => {
+    const { w, d, e } = duel('armored', 5.9);
+    w.settings.forgiving = true;
+    e.brain!.aware = false;
+    const s = enemyAttack(w, e, 'ar_sweep');
+    d.tick(Math.max(1, s - 44));
+    d.tap('guard');
+    d.tick(w.win(T.deflectWindow) + 6);
+    expect(w.player.act.kind).toBe('free');
+  });
+
+  it('멀리서 날아온 화살에 쓰러져도 패배 이유는 화살이다', () => {
+    const { w, d, e } = duel('archer', 18);
+    w.player.hp = 1;
+    startEnemyAttack(w, e, getMove('ac_shot'));
+    for (let i = 0; i < 240 && w.player.alive; i++) d.tick(1);
+    expect(w.player.alive).toBe(false);
+    expect(w.lastBlow?.arrow).toBe(true);
+  });
+});

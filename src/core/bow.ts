@@ -261,7 +261,7 @@ function resolveOnPlayerProjectile(w: World, pr: Projectile, p: Fighter, pt: Vec
   }
   stickTo(pr, p, pt);
   pr.alive = false;
-  damagePlayer(w, owner, p, pr.damage, false);
+  damagePlayer(w, owner, p, pr.damage, false, 'arrow');
   return true;
 }
 

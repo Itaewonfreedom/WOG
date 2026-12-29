@@ -156,7 +156,10 @@ export class Game {
     this.menus = new Menus(document.body, {
       start: (m) => this.start(m),
       resume: () => this.resume(),
-      restart: () => this.start(this.mode),
+      restart: () => {
+        this.falls = 0;
+        this.start(this.mode);
+      },
       retry: () => this.start(this.mode, Math.max(0, this.world.waves?.index ?? 0)),
       title: () => this.toTitle(),
       settingsChanged: (s) => this.applySettings(s),
@@ -240,7 +243,7 @@ export class Game {
     this.resultTimer = -1;
     this.menus.hide();
     this.menus.showPractice(mode === 'practice');
-    if (mode === 'practice' || fromAct === 0) this.falls = 0;
+    if (mode === 'practice') this.falls = 0;
     this.devices.capture();
     this.hud.renderHelp(false);
     this.hud.setHelpVisible(true);
@@ -256,6 +259,7 @@ export class Game {
 
   private toTitle(): void {
     this.state = 'title';
+    this.falls = 0;
     this.cam.endCinematic();
     this.world = this.makeTitleWorld();
     this.menus.showTitle();
@@ -334,7 +338,7 @@ export class Game {
 
   /** One rendered frame (also callable from automation with a fixed dt). */
   frame(dt: number): void {
-    const w = this.world;
+    let w = this.world;
     if (this.devices.pausePressed.v) {
       this.devices.pausePressed.v = false;
       if (this.state === 'play') this.pause();
@@ -342,8 +346,16 @@ export class Game {
     }
     const { frame, lookDX, lookDY } = this.devices.sample(this.cam.yaw, dt);
     if (this.devices.menu) {
+      const wasOpen = this.menus.anyOpen;
       if (this.menus.anyOpen) this.menus.nav(this.devices.menu);
       this.devices.menu = null;
+      // The button that worked the menu is not also a dodge or a cut, and the world may be a new one.
+      if (this.world !== w || wasOpen) {
+        frame.pressed = {};
+        frame.held = {};
+        frame.released = {};
+        w = this.world;
+      }
     }
     if (this.hud.device !== this.devices.lastDevice) {
       this.hud.device = this.devices.lastDevice;
@@ -380,7 +392,7 @@ export class Game {
 
     if (this.resultTimer > 0 && (this.resultTimer -= dt) <= 0) {
       this.state = 'result';
-      if (!this.resultWin) this.falls++;
+      this.falls = this.resultWin ? 0 : this.falls + 1;
       this.menus.showResult(this.resultWin, w.stats, w.lastBlow, this.falls);
       this.devices.releasePointer();
     }

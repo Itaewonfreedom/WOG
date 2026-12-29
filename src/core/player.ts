@@ -99,6 +99,12 @@ export function updatePlayer(w: World, inp: InputFrame): void {
         locomotion(w, p, inp, T.runSpeed);
         return;
       }
+      // Only the game is still holding the buckler up (the button is long released): the next input
+      // means what it means with the buckler down.
+      if (!inp.held.guard && tick - ps.guardStartTick > w.win(T.deflectWindow)) {
+        if (buf.consume('dodge', tick, B)) return startDodge(w, p, inp);
+        if (buf.peek('slash', tick, B) || buf.peek('thrust', tick, B)) return startOpener(w, p, inp);
+      }
       if (buf.consume('dodge', tick, B)) return startFlowStep(w, p, inp);
       if (buf.consume('slash', tick, B)) {
         guardPressRefund(w); // the press was a shield bash, not a deflect attempt
@@ -439,6 +445,9 @@ function keepUntil(w: World, p: Fighter): number {
   for (const f of w.fighters) {
     if (f.team !== 'enemy' || !f.alive) continue;
     const left = ticksToContact(w, f);
+    const m = f.act.move;
+    // (a swing that cannot reach is no reason to keep hiding behind the buckler)
+    if (m && f.act.kind === 'attack' && !m.projectile && f.distTo(p) > m.shape.range + m.lunge + 1.5) continue;
     if (left !== null && left <= T.telegraphLead && left < soon && f.distTo(p) < 6) soon = left;
   }
   return soon === Infinity ? -1 : w.tick + Math.ceil(soon) + 2;

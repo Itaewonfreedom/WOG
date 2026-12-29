@@ -111,7 +111,7 @@ export class World {
    *  that attacker was deflected or interrupted and its action is gone). */
   lastEnemyContact = { tick: -9999, id: -1 };
   /** What last hurt the player (shown on the defeat screen). */
-  lastBlow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean } | null = null;
+  lastBlow: { by: string; grade: 'none' | 'blue' | 'red'; arrow: boolean; standoff?: boolean } | null = null;
   readonly stats: Stats = { deflects: 0, flows: 0, issens: 0, maxIssenChain: 0, finishers: 0, headshots: 0, kills: 0, perfectDodges: 0, effectiveHits: 0, badHits: 0, standoffKills: 0, damageTaken: 0, time: 0 };
   mode: WorldMode = 'combat';
   waves: WaveDirector | null = null;
