@@ -918,7 +918,12 @@ export class CharacterView {
     const handR = S.handR.copy(p.handR);
     const handL = S.handL.copy(p.handL);
     clampReach(shR, handR, ARM);
-    if (this.grip !== null) {
+    if (this.grip !== null && p.grip < 0.99) {
+      // Letting go: the left hand leaves the hilt.
+      S.tmp.copy(handR).addScaledVector(p.bladeR, this.grip);
+      handL.lerp(S.tmp, p.grip);
+      clampReach(shL, handL, ARM);
+    } else if (this.grip !== null) {
       handL.copy(handR).addScaledVector(p.bladeR, this.grip);
       if (handL.distanceTo(shL) > ARM) {
         clampReach(shL, handL, ARM);

@@ -237,12 +237,19 @@ function locomotion(w: World, p: Fighter, inp: InputFrame, speed: number, guardi
   const lock = w.get(w.ps.lockTarget);
   if (lock && lock.targetable) {
     w.faceToward(p, lock.pos, T.playerTurnRate);
+    // Nobody sprints sideways or backward.
+    if (mag > 0.1) {
+      const f = p.forward();
+      const along = (m.x * f.x + m.z * f.z) / Math.max(1e-6, len(m));
+      const k = along >= 0 ? T.strafeSpeed + (1 - T.strafeSpeed) * along : T.strafeSpeed + (T.backSpeed - T.strafeSpeed) * -along;
+      p.vel = scale(p.vel, guarding ? Math.max(0.85, k) : k);
+    }
   } else if (guarding) {
     const tgt = w.get(w.ps.softTarget);
     if (tgt) w.faceToward(p, tgt.pos, 0.2);
     else if (mag > 0.1) p.yaw = turnToward(p.yaw, toYaw(m), 0.15);
   } else if (mag > 0.1) {
-    p.yaw = turnToward(p.yaw, toYaw(m), T.playerTurnRate);
+    p.yaw = turnToward(p.yaw, toYaw(m), len(p.gait) > 3 ? T.runTurnRate : T.playerTurnRate);
   }
 }
 

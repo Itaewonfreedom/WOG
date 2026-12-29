@@ -38,6 +38,8 @@ export interface Pose {
   /** Ankle work (rad): > 0 heel raised, rolling over the ball of the foot; < 0 toes raised, on the heel. */
   footPitchL: number;
   footPitchR: number;
+  /** Two-handed weapons: 1 the left hand holds on, 0 it has let go. */
+  grip: number;
 }
 
 export const ANKLE = 0.07;
@@ -87,6 +89,7 @@ export function basePose(): Pose {
     footYawR: 0,
     footPitchL: 0,
     footPitchR: 0,
+    grip: 1,
   };
 }
 
@@ -115,6 +118,7 @@ export function clonePose(p: Pose, out: Pose = basePose()): Pose {
   out.footYawR = p.footYawR;
   out.footPitchL = p.footPitchL;
   out.footPitchR = p.footPitchR;
+  out.grip = p.grip;
   return out;
 }
 
@@ -146,6 +150,7 @@ export function lerpPose(a: Pose, b: Pose, t: number, out: Pose): Pose {
   out.footYawR = lerpN(a.footYawR, b.footYawR, t);
   out.footPitchL = lerpN(a.footPitchL, b.footPitchL, t);
   out.footPitchR = lerpN(a.footPitchR, b.footPitchR, t);
+  out.grip = lerpN(a.grip, b.grip, t);
   return out;
 }
 
@@ -163,6 +168,7 @@ export function lerpPoseParts(a: Pose, b: Pose, uLegs: number, uTorso: number, u
   out.footYawR = lerpN(a.footYawR, b.footYawR, uLegs);
   out.footPitchL = lerpN(a.footPitchL, b.footPitchL, uLegs);
   out.footPitchR = lerpN(a.footPitchR, b.footPitchR, uLegs);
+  out.grip = lerpN(a.grip, b.grip, uArms);
   out.bodyPitch = lerpN(a.bodyPitch, b.bodyPitch, uLegs);
   out.bodyRoll = lerpN(a.bodyRoll, b.bodyRoll, uLegs);
   out.bodyYaw = lerpN(a.bodyYaw, b.bodyYaw, uLegs);

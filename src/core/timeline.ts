@@ -74,14 +74,14 @@ function finisherTl(kind: 'slash' | 'thrust' | 'flow'): FinisherTimeline {
   const contact = T.finisherImpact[kind];
   if (kind === 'slash') {
     const dur = T.finisherSlashDur;
-    return { dur, dash: 7, windupEnd: contact - 10, release: contact - 4, contact, followEnd: contact + 4, holdEnd: contact + 20, pull: contact + 24, trail: [contact - 4, contact + 6], victimFall: contact + 8, victimDown: contact + 38, victimDur: dur + 6, stand: 0.85 };
+    return { dur, dash: 7, windupEnd: contact - 10, release: contact - 4, contact, followEnd: contact + 4, holdEnd: contact + 20, pull: contact + 24, trail: [contact - 4, contact + 6], victimFall: contact + 8, victimDown: contact + 38, victimDur: dur + 6, stand: 1.05 };
   }
   if (kind === 'thrust') {
     const dur = T.finisherThrustDur;
-    return { dur, dash: 7, windupEnd: contact - 12, release: contact - 4, contact, followEnd: contact + 2, holdEnd: contact + 14, pull: contact + 19, trail: [contact - 4, contact + 2], victimFall: contact + 19, victimDown: contact + 54, victimDur: dur + 6, stand: 1.0 };
+    return { dur, dash: 7, windupEnd: contact - 12, release: contact - 4, contact, followEnd: contact + 2, holdEnd: contact + 14, pull: contact + 19, trail: [contact - 4, contact + 2], victimFall: contact + 19, victimDown: contact + 54, victimDur: dur + 6, stand: 1.2 };
   }
   const dur = T.finisherFlowDur;
-  return { dur, dash: 5, windupEnd: contact - 5, release: contact - 3, contact, followEnd: contact + 4, holdEnd: contact + 18, pull: contact + 22, trail: [contact - 3, contact + 5], victimFall: contact + 3, victimDown: contact + 34, victimDur: dur + 6, stand: 0.85 };
+  return { dur, dash: 5, windupEnd: contact - 5, release: contact - 3, contact, followEnd: contact + 4, holdEnd: contact + 18, pull: contact + 22, trail: [contact - 3, contact + 5], victimFall: contact + 3, victimDown: contact + 34, victimDur: dur + 6, stand: 1.02 };
 }
 
 export const FINISHER_TL: Record<'slash' | 'thrust' | 'flow', FinisherTimeline> = {

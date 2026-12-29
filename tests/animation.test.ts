@@ -2117,6 +2117,7 @@ describe('리뷰 회귀 7 (카메라)', () => {
   });
 });
 
+const SHOW = false;
 describe('걸음걸이 (절지 않는다)', () => {
   /** Steps of a fighter travelling straight ahead at `speed`: per foot, how far it lands ahead of
    *  the other foot; time with both feet / no foot on the ground; peak heel lift while planted. */
@@ -2173,18 +2174,70 @@ describe('걸음걸이 (절지 않는다)', () => {
     expect(run.both).toBe(0);
   });
 
+  /** Largest one-frame jump of the drawn hips (mm) and of the head while following a script. */
+  function hips(script: (sim: Sim, i: number) => void, n: number, setup?: (w: World) => void) {
+    const w = soloWorld();
+    setup?.(w);
+    const sim = new Sim(w, 60);
+    sim.run(30);
+    let last = NaN;
+    let worst = 0;
+    let at = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
+    let cross = 0;
+    for (let i = 0; i < n; i++) {
+      script(sim, i);
+      sim.frame((f, v, pose) => {
+        if (!f.isPlayer) return;
+        if (!Number.isNaN(last) && Math.abs(pose.pelvis.y - last) > worst) {
+          worst = Math.abs(pose.pelvis.y - last);
+          at = i;
+        }
+        last = pose.pelvis.y;
+        lo = Math.min(lo, last);
+        hi = Math.max(hi, last);
+        // How far a landing foot ends up on the wrong side of the body.
+        for (const l of v.anim.landings) cross = Math.max(cross, l.foot === 0 ? -pose.footL.x : pose.footR.x);
+      });
+    }
+    return { worst: +(worst * 1000).toFixed(1), at, lo: +lo.toFixed(3), hi: +hi.toFixed(3), cross: +cross.toFixed(3) };
+  }
+  const lockOn = (w: World) => {
+    const e = w.spawn('dummy', { x: 0, z: 5 }, Math.PI);
+    w.ps.lockTarget = e.id;
+  };
+
+  it('걸음마다·방향 전환·정지에도 골반이 덜컥이지 않고, 다리가 꼬이지 않는다', () => {
+    const cases: Record<string, ReturnType<typeof hips>> = {
+      walk: hips((s) => (s.move = { x: 0, z: 0.57 }), 150),
+      run: hips((s) => (s.move = { x: 0, z: 1 }), 120),
+      turn90: hips((s, i) => (s.move = i < 45 ? { x: 0, z: 1 } : { x: 1, z: 0 }), 110),
+      turn180: hips((s, i) => (s.move = i < 45 ? { x: 0, z: 1 } : { x: 0, z: -1 }), 110),
+      stop: hips((s, i) => (s.move = i < 45 ? { x: 0, z: 1 } : { x: 0, z: 0 }), 110),
+      strafe: hips((s) => (s.move = { x: 1, z: 0 }), 110, lockOn),
+      back: hips((s) => (s.move = { x: 0, z: -1 }), 110, lockOn),
+    };
+    for (const [k, v] of Object.entries(cases)) {
+      if (SHOW) console.log('@@', k, JSON.stringify(v));
+      expect(v.worst, `${k} ${JSON.stringify(v)}`).toBeLessThan(k === 'walk' ? 10 : 24);
+      expect(v.cross, `${k} ${JSON.stringify(v)}`).toBeLessThan(k === 'turn180' ? 0.26 : 0.05);
+      expect(v.lo, `${k} ${JSON.stringify(v)}`).toBeGreaterThan(0.74);
+    }
+  });
+
   it('출발·정지에 관성이 있다: 0.2초 안에 최고 속도, 순간이동하듯 멈추지 않는다', () => {
     const w = soloWorld();
     const sim = new Sim(w, 60);
     sim.move = { x: 0, z: 1 };
     sim.run(2);
     expect(w.player.speed).toBeLessThan(T.runSpeed * 0.6);
-    sim.run(10);
+    sim.run(12);
     expect(w.player.speed).toBeCloseTo(T.runSpeed, 1);
     sim.move = { x: 0, z: 0 };
     sim.run(2);
     expect(w.player.speed).toBeGreaterThan(1);
-    sim.run(8);
+    sim.run(12);
     expect(w.player.speed).toBeLessThan(0.01);
   });
 });
@@ -2293,9 +2346,25 @@ describe('움직임 회귀', () => {
     }
   });
 
-  it('연격은 앞발을 번갈아 내딛는다', () => {
-    const { strike: s1 } = __animTest.swingFor('ranger', getMove('r_s1'))!;
-    const { strike: s2 } = __animTest.swingFor('ranger', getMove('r_s2'))!;
-    expect((s1.step ?? 0) > 0 && (s2.step ?? 0) < 0).toBe(true);
+  it('연격: 칼이 닿는 순간 앞발은 이미 벌려 디딘 자리에 있다 (발을 모은 채 베지 않는다)', () => {
+    const { w, e } = duelWorld('dummy', 2.2);
+    e.hp = e.maxHp = 9999;
+    e.maxPosture = 9999;
+    const sim = new Sim(w, 60);
+    sim.run(10);
+    const gaps: number[] = [];
+    let last = '';
+    for (let i = 0; i < 90; i++) {
+      if (i % 9 === 0 && i < 50) sim.tap('slash');
+      else sim.frame();
+      const a = w.player.act;
+      if (a.kind === 'attack' && a.move && a.t >= a.move.startup && a.move.id !== last && a.move.id !== 'r_s4') {
+        last = a.move.id;
+        const p = sim.view(w.player).anim.pose;
+        gaps.push(p.footL.z - p.footR.z);
+      }
+    }
+    expect(gaps.length).toBeGreaterThanOrEqual(3);
+    for (const g of gaps) expect(g, gaps.map((x) => x.toFixed(2)).join()).toBeGreaterThan(0.25);
   });
 });
